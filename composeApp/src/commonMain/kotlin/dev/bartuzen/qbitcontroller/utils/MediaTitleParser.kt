@@ -421,6 +421,16 @@ object MediaTitleParser {
             return decodeUrlSafe(dnRaw).trim().takeIf { it.isNotEmpty() }
         }
 
+        if (trimmed.startsWith("ed2k://", ignoreCase = true)) {
+            val body = trimmed.substringAfter("://")
+            val normalizedBody = if ('|' in body) body else decodeUrlSafe(body)
+            val parts = normalizedBody.split('|')
+            if (parts.size >= 3 && parts[1].equals("file", ignoreCase = true)) {
+                return decodeUrlSafe(parts[2]).trim().takeIf { it.isNotEmpty() }
+            }
+            return null
+        }
+
         if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
             val withoutQuery = trimmed.substringBefore('?').substringBefore('#')
             val segment = withoutQuery.substringAfterLast('/')

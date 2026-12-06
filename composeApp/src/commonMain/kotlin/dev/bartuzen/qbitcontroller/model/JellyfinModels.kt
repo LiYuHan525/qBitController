@@ -248,18 +248,21 @@ sealed interface JellyfinLibrarySearchState {
     data class Searching(
         val query: String,
         val mode: JellyfinSearchMode,
+        val minPremiereDate: String? = null,
     ) : JellyfinLibrarySearchState
 
     data class Results(
         val query: String,
         val mode: JellyfinSearchMode,
         val normalizedCode: String?,
+        val minPremiereDate: String? = null,
         val items: List<JellyfinMediaItem>,
     ) : JellyfinLibrarySearchState
 
     data class Error(
         val query: String,
         val mode: JellyfinSearchMode,
+        val minPremiereDate: String? = null,
         val reason: String?,
     ) : JellyfinLibrarySearchState
 }

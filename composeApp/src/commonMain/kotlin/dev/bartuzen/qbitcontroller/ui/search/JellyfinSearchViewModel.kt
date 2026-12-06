@@ -33,6 +33,9 @@ class JellyfinSearchViewModel(
     private val _searchMode = MutableStateFlow(JellyfinSearchMode.CODE_OR_TITLE)
     val searchMode = _searchMode.asStateFlow()
 
+    private val _minPremiereDate = MutableStateFlow<String?>(null)
+    val minPremiereDate = _minPremiereDate.asStateFlow()
+
     private val _searchState = MutableStateFlow<JellyfinLibrarySearchState>(JellyfinLibrarySearchState.Idle)
     val searchState = _searchState.asStateFlow()
 
@@ -52,12 +55,35 @@ class JellyfinSearchViewModel(
         }
     }
 
+    fun setMinPremiereDate(date: String?, currentQuery: String) {
+        val normalized = date?.trim()?.takeIf { it.isNotEmpty() }
+        if (_minPremiereDate.value == normalized) {
+            return
+        }
+        _minPremiereDate.value = normalized
+        if (currentQuery.isNotBlank() || normalized != null) {
+            search(currentQuery)
+        } else {
+            clearResults()
+        }
+    }
+
+    fun searchActor(actorName: String) {
+        val trimmed = actorName.trim()
+        if (trimmed.isEmpty()) {
+            return
+        }
+        _searchMode.value = JellyfinSearchMode.ACTOR
+        search(trimmed)
+    }
+
     fun search(query: String, isRefresh: Boolean = false) {
         searchJob?.cancel()
 
         val trimmed = query.trim()
         lastQuery = trimmed
         val mode = _searchMode.value
+        val startDate = _minPremiereDate.value
 
         if (!isJellyfinConfigured.value) {
             _isRefreshing.value = false
@@ -65,7 +91,7 @@ class JellyfinSearchViewModel(
             return
         }
 
-        if (trimmed.isEmpty()) {
+        if (trimmed.isEmpty() && startDate == null) {
             _isRefreshing.value = false
             _searchState.value = JellyfinLibrarySearchState.Idle
             return
@@ -74,7 +100,7 @@ class JellyfinSearchViewModel(
         if (isRefresh) {
             _isRefreshing.value = true
         } else {
-            _searchState.value = JellyfinLibrarySearchState.Searching(trimmed, mode)
+            _searchState.value = JellyfinLibrarySearchState.Searching(trimmed, mode, startDate)
         }
 
         searchJob = viewModelScope.launch {
@@ -82,6 +108,7 @@ class JellyfinSearchViewModel(
                 _searchState.value = jellyfinApiService.searchLibrary(
                     rawQuery = trimmed,
                     mode = mode,
+                    minPremiereDate = startDate,
                 )
             } finally {
                 _isRefreshing.value = false
@@ -91,12 +118,20 @@ class JellyfinSearchViewModel(
 
     fun refresh(currentQuery: String) {
         val target = currentQuery.trim().ifEmpty { lastQuery }
-        if (target.isNotEmpty()) {
+        if (target.isNotEmpty() || _minPremiereDate.value != null) {
             search(target, isRefresh = true)
         }
     }
 
-    fun clear() {
+    fun clearQuery() {
+        if (_minPremiereDate.value != null) {
+            search("")
+        } else {
+            clearResults()
+        }
+    }
+
+    private fun clearResults() {
         searchJob?.cancel()
         lastQuery = ""
         _isRefreshing.value = false

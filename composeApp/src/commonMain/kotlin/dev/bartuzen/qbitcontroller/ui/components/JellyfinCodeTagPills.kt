@@ -22,8 +22,8 @@ fun JellyfinCodeTagPills(
     }
     FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         tags.forEach { tag ->
             val (containerColor, contentColor) = when (tag.uppercase()) {
@@ -35,7 +35,7 @@ fun JellyfinCodeTagPills(
                     MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
             }
             Surface(
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(4.dp),
                 color = containerColor,
                 contentColor = contentColor,
             ) {
@@ -43,7 +43,7 @@ fun JellyfinCodeTagPills(
                     text = tag,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
         }

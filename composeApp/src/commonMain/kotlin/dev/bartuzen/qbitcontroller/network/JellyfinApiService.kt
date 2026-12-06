@@ -84,6 +84,7 @@ class JellyfinApiService(
         apiKey: String,
         searchTerm: String? = null,
         person: String? = null,
+        minPremiereDate: String? = null,
         includePeople: Boolean = false,
         sortByPremiereDateDesc: Boolean = false,
         limit: Int = 3,
@@ -117,6 +118,9 @@ class JellyfinApiService(
                     }
                     person?.takeIf { it.isNotBlank() }?.let {
                         parameters.append("person", it)
+                    }
+                    minPremiereDate?.takeIf { it.isNotBlank() }?.let {
+                        parameters.append("minPremiereDate", it)
                     }
                     parameters.append("recursive", "true")
                     parameters.append("includeItemTypes", "Movie,Series,Episode,Video")
@@ -155,6 +159,7 @@ class JellyfinApiService(
     suspend fun searchLibrary(
         rawQuery: String,
         mode: JellyfinSearchMode,
+        minPremiereDate: String? = null,
     ): JellyfinLibrarySearchState {
         val serverUrl = settingsManager.jellyfinServerUrl.value.trim()
         val apiKey = settingsManager.jellyfinApiKey.value.trim()
@@ -164,8 +169,40 @@ class JellyfinApiService(
         }
 
         val trimmed = rawQuery.trim()
-        if (trimmed.isEmpty()) {
+        val normalizedStartDate = minPremiereDate?.trim()?.takeIf { it.isNotEmpty() }
+        if (trimmed.isEmpty() && normalizedStartDate == null) {
             return JellyfinLibrarySearchState.Idle
+        }
+
+        if (trimmed.isEmpty() && normalizedStartDate != null) {
+            val result = searchItems(
+                serverUrl = serverUrl,
+                apiKey = apiKey,
+                minPremiereDate = normalizedStartDate,
+                includePeople = true,
+                sortByPremiereDateDesc = true,
+                limit = 50,
+                userId = userId,
+            )
+            return result.fold(
+                onSuccess = { items ->
+                    JellyfinLibrarySearchState.Results(
+                        query = "",
+                        mode = mode,
+                        normalizedCode = null,
+                        minPremiereDate = normalizedStartDate,
+                        items = items,
+                    )
+                },
+                onFailure = { error ->
+                    JellyfinLibrarySearchState.Error(
+                        query = "",
+                        mode = mode,
+                        minPremiereDate = normalizedStartDate,
+                        reason = error.message,
+                    )
+                },
+            )
         }
 
         if (mode == JellyfinSearchMode.ACTOR) {
@@ -173,6 +210,7 @@ class JellyfinApiService(
                 serverUrl = serverUrl,
                 apiKey = apiKey,
                 person = trimmed,
+                minPremiereDate = normalizedStartDate,
                 includePeople = true,
                 sortByPremiereDateDesc = true,
                 limit = 50,
@@ -184,6 +222,7 @@ class JellyfinApiService(
                         query = trimmed,
                         mode = mode,
                         normalizedCode = null,
+                        minPremiereDate = normalizedStartDate,
                         items = items,
                     )
                 },
@@ -191,13 +230,25 @@ class JellyfinApiService(
                     JellyfinLibrarySearchState.Error(
                         query = trimmed,
                         mode = mode,
+                        minPremiereDate = normalizedStartDate,
                         reason = error.message,
                     )
                 },
             )
         }
 
-        val parsed = MediaTitleParser.parse(trimmed)
+        val effectiveQuery = if (
+            trimmed.startsWith("magnet:", ignoreCase = true) ||
+            trimmed.startsWith("ed2k://", ignoreCase = true) ||
+            trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            MediaTitleParser.extractTitleFromLink(trimmed) ?: trimmed
+        } else {
+            trimmed
+        }
+
+        val parsed = MediaTitleParser.parse(effectiveQuery)
         if (parsed != null && parsed.isCodeMatch) {
             val variants = MediaTitleParser.codeSearchVariants(parsed.query)
                 .ifEmpty { listOf(parsed.query) }
@@ -209,6 +260,7 @@ class JellyfinApiService(
                             serverUrl = serverUrl,
                             apiKey = apiKey,
                             searchTerm = variant,
+                            minPremiereDate = normalizedStartDate,
                             includePeople = true,
                             sortByPremiereDateDesc = true,
                             limit = 20,
@@ -222,8 +274,9 @@ class JellyfinApiService(
             if (succeededLists.isEmpty()) {
                 val firstError = results.firstNotNullOfOrNull { it.exceptionOrNull() }
                 return JellyfinLibrarySearchState.Error(
-                    query = trimmed,
+                    query = effectiveQuery,
                     mode = mode,
+                    minPremiereDate = normalizedStartDate,
                     reason = firstError?.message,
                 )
             }
@@ -249,17 +302,25 @@ class JellyfinApiService(
                 .take(30)
 
             return JellyfinLibrarySearchState.Results(
-                query = trimmed,
+                query = effectiveQuery,
                 mode = mode,
                 normalizedCode = parsed.query,
+                minPremiereDate = normalizedStartDate,
                 items = finalItems,
             )
+        }
+
+        val searchKeyword = if (effectiveQuery != trimmed) {
+            parsed?.query ?: effectiveQuery
+        } else {
+            trimmed
         }
 
         val result = searchItems(
             serverUrl = serverUrl,
             apiKey = apiKey,
-            searchTerm = trimmed,
+            searchTerm = searchKeyword,
+            minPremiereDate = normalizedStartDate,
             includePeople = true,
             sortByPremiereDateDesc = true,
             limit = 30,
@@ -268,16 +329,18 @@ class JellyfinApiService(
         return result.fold(
             onSuccess = { items ->
                 JellyfinLibrarySearchState.Results(
-                    query = trimmed,
+                    query = searchKeyword,
                     mode = mode,
                     normalizedCode = null,
+                    minPremiereDate = normalizedStartDate,
                     items = items,
                 )
             },
             onFailure = { error ->
                 JellyfinLibrarySearchState.Error(
-                    query = trimmed,
+                    query = searchKeyword,
                     mode = mode,
+                    minPremiereDate = normalizedStartDate,
                     reason = error.message,
                 )
             },
