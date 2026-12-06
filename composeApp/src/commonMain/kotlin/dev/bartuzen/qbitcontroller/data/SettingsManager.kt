@@ -44,6 +44,8 @@ open class SettingsManager(
 
     val jellyfinServerUrl = preference(settings, "jellyfin_server_url", "")
     val jellyfinApiKey = preference(settings, "jellyfin_api_key", "")
+    val jellyfinUserId = preference(settings, "jellyfin_user_id", "")
+    val jellyfinUsername = preference(settings, "jellyfin_username", "")
     val jellyfinDuplicateCheckEnabled = preference(settings, "jellyfin_duplicate_check_enabled", true)
 }
 

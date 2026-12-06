@@ -189,6 +189,46 @@ data class JellyfinSystemInfo(
     val version: String? = null,
 )
 
+@Serializable
+data class JellyfinAuthRequest(
+    @SerialName("Username")
+    val username: String,
+    @SerialName("Pw")
+    val pw: String,
+)
+
+@Serializable
+data class JellyfinUserInfo(
+    @SerialName("Id")
+    val id: String = "",
+    @SerialName("Name")
+    val name: String? = null,
+)
+
+@Serializable
+data class JellyfinAuthResponse(
+    @SerialName("AccessToken")
+    val accessToken: String? = null,
+    @SerialName("User")
+    val user: JellyfinUserInfo? = null,
+)
+
+sealed interface JellyfinLoginState {
+    data object Idle : JellyfinLoginState
+
+    data object LoggingIn : JellyfinLoginState
+
+    data class Success(
+        val username: String,
+        val serverName: String?,
+        val version: String?,
+    ) : JellyfinLoginState
+
+    data class Failure(
+        val error: JellyfinConnectionError,
+    ) : JellyfinLoginState
+}
+
 sealed interface JellyfinConnectionTestState {
     data object Idle : JellyfinConnectionTestState
 
@@ -197,6 +237,7 @@ sealed interface JellyfinConnectionTestState {
     data class Success(
         val serverName: String?,
         val version: String?,
+        val username: String? = null,
     ) : JellyfinConnectionTestState
 
     data class Failure(
@@ -209,9 +250,13 @@ sealed interface JellyfinConnectionError {
 
     data object EmptyApiKey : JellyfinConnectionError
 
+    data object EmptyUsername : JellyfinConnectionError
+
     data object InvalidUrl : JellyfinConnectionError
 
     data object InvalidApiKey : JellyfinConnectionError
+
+    data object InvalidCredentials : JellyfinConnectionError
 
     data object Forbidden : JellyfinConnectionError
 

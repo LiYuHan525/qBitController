@@ -1,12 +1,17 @@
 package dev.bartuzen.qbitcontroller.network
 
 import dev.bartuzen.qbitcontroller.data.SettingsManager
+import dev.bartuzen.qbitcontroller.generated.BuildConfig
+import dev.bartuzen.qbitcontroller.model.JellyfinAuthRequest
+import dev.bartuzen.qbitcontroller.model.JellyfinAuthResponse
 import dev.bartuzen.qbitcontroller.model.JellyfinConnectionError
 import dev.bartuzen.qbitcontroller.model.JellyfinConnectionTestState
 import dev.bartuzen.qbitcontroller.model.JellyfinDuplicateCheckState
 import dev.bartuzen.qbitcontroller.model.JellyfinItemsResponse
+import dev.bartuzen.qbitcontroller.model.JellyfinLoginState
 import dev.bartuzen.qbitcontroller.model.JellyfinMediaItem
 import dev.bartuzen.qbitcontroller.model.JellyfinSystemInfo
+import dev.bartuzen.qbitcontroller.model.JellyfinUserInfo
 import dev.bartuzen.qbitcontroller.utils.MediaTitleParser
 import dev.bartuzen.qbitcontroller.utils.ParsedMediaTitle
 import io.ktor.client.HttpClient
@@ -19,8 +24,13 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
 import io.ktor.http.Url
 import io.ktor.http.appendEncodedPathSegments
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.http.takeFrom
 import io.ktor.serialization.JsonConvertException
@@ -56,26 +66,39 @@ class JellyfinApiService(
         }
     }
 
+    private val authorizationHeader: String
+        get() = "MediaBrowser Client=\"qBitController\", " +
+            "Device=\"qBitController\", " +
+            "DeviceId=\"qbitcontroller-app\", " +
+            "Version=\"${BuildConfig.Version}\""
+
     suspend fun searchItems(
         serverUrl: String,
         apiKey: String,
         searchTerm: String,
         limit: Int = 3,
+        userId: String = "",
     ): Result<List<JellyfinMediaItem>> = withContext(Dispatchers.IO) {
         try {
             val normalizedUrl = normalizeBaseUrl(serverUrl)
                 ?: return@withContext Result.failure(IllegalArgumentException("Invalid Jellyfin server URL"))
 
+            val trimmedUserId = userId.trim()
             val response = httpClient.get {
                 url {
                     takeFrom(normalizedUrl)
-                    appendEncodedPathSegments("Items")
+                    if (trimmedUserId.isNotEmpty()) {
+                        appendEncodedPathSegments("Users", trimmedUserId, "Items")
+                    } else {
+                        appendEncodedPathSegments("Items")
+                    }
                     parameters.append("searchTerm", searchTerm)
                     parameters.append("recursive", "true")
                     parameters.append("includeItemTypes", "Movie,Series,Episode")
                     parameters.append("fields", "Path,MediaSources,ProductionYear,OriginalTitle")
                     parameters.append("limit", limit.toString())
                 }
+                header("Authorization", authorizationHeader)
                 header("X-Emby-Token", apiKey.trim())
             }
 
@@ -101,12 +124,13 @@ class JellyfinApiService(
 
         val serverUrl = settingsManager.jellyfinServerUrl.value.trim()
         val apiKey = settingsManager.jellyfinApiKey.value.trim()
+        val userId = settingsManager.jellyfinUserId.value.trim()
         if (serverUrl.isEmpty() || apiKey.isEmpty()) {
             return JellyfinDuplicateCheckState.Disabled
         }
 
         if (parsedTitle.isCodeMatch) {
-            return checkCodeDuplicates(serverUrl, apiKey, parsedTitle)
+            return checkCodeDuplicates(serverUrl, apiKey, userId, parsedTitle)
         }
 
         val result = searchItems(
@@ -114,6 +138,7 @@ class JellyfinApiService(
             apiKey = apiKey,
             searchTerm = parsedTitle.query,
             limit = 3,
+            userId = userId,
         )
 
         return result.fold(
@@ -146,6 +171,7 @@ class JellyfinApiService(
     private suspend fun checkCodeDuplicates(
         serverUrl: String,
         apiKey: String,
+        userId: String,
         parsedTitle: ParsedMediaTitle,
     ): JellyfinDuplicateCheckState {
         val variants = MediaTitleParser.codeSearchVariants(parsedTitle.query)
@@ -159,6 +185,7 @@ class JellyfinApiService(
                         apiKey = apiKey,
                         searchTerm = variant,
                         limit = 10,
+                        userId = userId,
                     )
                 }
             }.awaitAll()
@@ -201,96 +228,296 @@ class JellyfinApiService(
         }
     }
 
-    suspend fun testConnection(serverUrl: String, apiKey: String): JellyfinConnectionTestState =
-        withContext(Dispatchers.IO) {
-            val trimmedUrl = serverUrl.trim()
-            if (trimmedUrl.isEmpty()) {
-                return@withContext JellyfinConnectionTestState.Failure(JellyfinConnectionError.EmptyServerUrl)
-            }
-
-            val trimmedKey = apiKey.trim()
-            if (trimmedKey.isEmpty()) {
-                return@withContext JellyfinConnectionTestState.Failure(JellyfinConnectionError.EmptyApiKey)
-            }
-
-            val normalizedUrl = normalizeBaseUrl(trimmedUrl)
-                ?: return@withContext JellyfinConnectionTestState.Failure(JellyfinConnectionError.InvalidUrl)
-
-            val parsedUrl = runCatching { Url(normalizedUrl) }.getOrNull()
-            if (parsedUrl == null || parsedUrl.host.isBlank()) {
-                return@withContext JellyfinConnectionTestState.Failure(JellyfinConnectionError.InvalidUrl)
-            }
-
-            val requestResult = catchRequestError(
-                block = {
-                    val response = try {
-                        httpClient.get {
-                            url {
-                                takeFrom(normalizedUrl)
-                                appendEncodedPathSegments("System", "Info")
-                            }
-                            header("X-Emby-Token", trimmedKey)
-                        }
-                    } catch (_: HttpRequestTimeoutException) {
-                        return@catchRequestError RequestResult.Error.RequestError.Timeout
-                    } catch (_: ConnectTimeoutException) {
-                        return@catchRequestError RequestResult.Error.RequestError.Timeout
-                    } catch (_: SocketTimeoutException) {
-                        return@catchRequestError RequestResult.Error.RequestError.Timeout
-                    }
-
-                    val code = response.status.value
-                    if (!response.status.isSuccess()) {
-                        return@catchRequestError RequestResult.Error.ApiError(code)
-                    }
-
-                    try {
-                        val info = response.body<JellyfinSystemInfo>()
-                        if (info.serverName.isNullOrBlank() && info.version.isNullOrBlank()) {
-                            RequestResult.Success(
-                                JellyfinConnectionTestState.Failure(
-                                    JellyfinConnectionError.UnexpectedResponse(null),
-                                ),
-                            )
-                        } else {
-                            RequestResult.Success(
-                                JellyfinConnectionTestState.Success(
-                                    serverName = info.serverName?.takeIf { it.isNotBlank() },
-                                    version = info.version?.takeIf { it.isNotBlank() },
-                                ),
-                            )
-                        }
-                    } catch (e: NoTransformationFoundException) {
-                        RequestResult.Success(
-                            JellyfinConnectionTestState.Failure(
-                                JellyfinConnectionError.UnexpectedResponse(e.message),
-                            ),
-                        )
-                    } catch (e: JsonConvertException) {
-                        RequestResult.Success(
-                            JellyfinConnectionTestState.Failure(
-                                JellyfinConnectionError.UnexpectedResponse(e.message),
-                            ),
-                        )
-                    } catch (e: SerializationException) {
-                        RequestResult.Success(
-                            JellyfinConnectionTestState.Failure(
-                                JellyfinConnectionError.UnexpectedResponse(e.message),
-                            ),
-                        )
-                    }
+    suspend fun authenticateByName(
+        serverUrl: String,
+        username: String,
+        password: String,
+    ): JellyfinLoginState = withContext(Dispatchers.IO) {
+        val normalizedUrl = validateServerUrl(serverUrl)
+            ?: return@withContext JellyfinLoginState.Failure(
+                if (serverUrl.isBlank()) {
+                    JellyfinConnectionError.EmptyServerUrl
+                } else {
+                    JellyfinConnectionError.InvalidUrl
                 },
             )
 
-            when (requestResult) {
-                is RequestResult.Success -> requestResult.data
-                is RequestResult.Error -> JellyfinConnectionTestState.Failure(mapRequestError(requestResult))
-            }
+        val trimmedUsername = username.trim()
+        if (trimmedUsername.isEmpty()) {
+            return@withContext JellyfinLoginState.Failure(JellyfinConnectionError.EmptyUsername)
         }
 
-    private fun mapRequestError(error: RequestResult.Error): JellyfinConnectionError = when (error) {
+        val requestResult = catchRequestError(
+            block = {
+                val response = try {
+                    httpClient.post {
+                        url {
+                            takeFrom(normalizedUrl)
+                            appendEncodedPathSegments("Users", "AuthenticateByName")
+                        }
+                        header("Authorization", authorizationHeader)
+                        contentType(ContentType.Application.Json)
+                        setBody(JellyfinAuthRequest(username = trimmedUsername, pw = password))
+                    }
+                } catch (_: HttpRequestTimeoutException) {
+                    return@catchRequestError RequestResult.Error.RequestError.Timeout
+                } catch (_: ConnectTimeoutException) {
+                    return@catchRequestError RequestResult.Error.RequestError.Timeout
+                } catch (_: SocketTimeoutException) {
+                    return@catchRequestError RequestResult.Error.RequestError.Timeout
+                }
+
+                val code = response.status.value
+                if (!response.status.isSuccess()) {
+                    return@catchRequestError RequestResult.Error.ApiError(code)
+                }
+
+                try {
+                    val auth = response.body<JellyfinAuthResponse>()
+                    val token = auth.accessToken?.takeIf { it.isNotBlank() }
+                    val user = auth.user
+                    if (token == null || user == null || user.id.isBlank()) {
+                        RequestResult.Success(
+                            JellyfinLoginState.Failure(JellyfinConnectionError.UnexpectedResponse(null)),
+                        )
+                    } else {
+                        val resolvedUsername = user.name?.takeIf { it.isNotBlank() } ?: trimmedUsername
+                        settingsManager.jellyfinApiKey.value = token
+                        settingsManager.jellyfinUserId.value = user.id
+                        settingsManager.jellyfinUsername.value = resolvedUsername
+
+                        val publicInfo = fetchPublicSystemInfo(normalizedUrl)
+                        RequestResult.Success(
+                            JellyfinLoginState.Success(
+                                username = resolvedUsername,
+                                serverName = publicInfo?.serverName?.takeIf { it.isNotBlank() },
+                                version = publicInfo?.version?.takeIf { it.isNotBlank() },
+                            ),
+                        )
+                    }
+                } catch (e: NoTransformationFoundException) {
+                    RequestResult.Success(
+                        JellyfinLoginState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+                    )
+                } catch (e: JsonConvertException) {
+                    RequestResult.Success(
+                        JellyfinLoginState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+                    )
+                } catch (e: SerializationException) {
+                    RequestResult.Success(
+                        JellyfinLoginState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+                    )
+                }
+            },
+        )
+
+        when (requestResult) {
+            is RequestResult.Success -> requestResult.data
+            is RequestResult.Error -> JellyfinLoginState.Failure(
+                mapRequestError(requestResult, isPasswordAuth = true),
+            )
+        }
+    }
+
+    suspend fun testConnection(
+        serverUrl: String,
+        apiKey: String,
+        userId: String = settingsManager.jellyfinUserId.value,
+    ): JellyfinConnectionTestState = withContext(Dispatchers.IO) {
+        val normalizedUrl = validateServerUrl(serverUrl)
+            ?: return@withContext JellyfinConnectionTestState.Failure(
+                if (serverUrl.isBlank()) {
+                    JellyfinConnectionError.EmptyServerUrl
+                } else {
+                    JellyfinConnectionError.InvalidUrl
+                },
+            )
+
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            return@withContext JellyfinConnectionTestState.Failure(JellyfinConnectionError.EmptyApiKey)
+        }
+
+        val requestResult = catchRequestError(
+            block = {
+                if (userId.isNotBlank()) {
+                    return@catchRequestError testNormalUserToken(normalizedUrl, trimmedKey, fallbackToAdmin = true)
+                }
+
+                val response = try {
+                    httpClient.get {
+                        url {
+                            takeFrom(normalizedUrl)
+                            appendEncodedPathSegments("System", "Info")
+                        }
+                        header("Authorization", authorizationHeader)
+                        header("X-Emby-Token", trimmedKey)
+                    }
+                } catch (_: HttpRequestTimeoutException) {
+                    return@catchRequestError RequestResult.Error.RequestError.Timeout
+                } catch (_: ConnectTimeoutException) {
+                    return@catchRequestError RequestResult.Error.RequestError.Timeout
+                } catch (_: SocketTimeoutException) {
+                    return@catchRequestError RequestResult.Error.RequestError.Timeout
+                }
+
+                val code = response.status.value
+                if (code == 403) {
+                    // Normal user tokens receive 403 on /System/Info; verify via /Users/Me instead
+                    return@catchRequestError testNormalUserToken(normalizedUrl, trimmedKey, fallbackToAdmin = false)
+                }
+                if (!response.status.isSuccess()) {
+                    return@catchRequestError RequestResult.Error.ApiError(code)
+                }
+
+                parseAdminSystemInfo(response)
+            },
+        )
+
+        when (requestResult) {
+            is RequestResult.Success -> requestResult.data
+            is RequestResult.Error -> JellyfinConnectionTestState.Failure(
+                mapRequestError(requestResult, isPasswordAuth = false),
+            )
+        }
+    }
+
+    private suspend fun testNormalUserToken(
+        normalizedUrl: String,
+        token: String,
+        fallbackToAdmin: Boolean,
+    ): RequestResult<JellyfinConnectionTestState> {
+        val meResponse = try {
+            httpClient.get {
+                url {
+                    takeFrom(normalizedUrl)
+                    appendEncodedPathSegments("Users", "Me")
+                }
+                header("Authorization", authorizationHeader)
+                header("X-Emby-Token", token)
+            }
+        } catch (_: HttpRequestTimeoutException) {
+            return RequestResult.Error.RequestError.Timeout
+        } catch (_: ConnectTimeoutException) {
+            return RequestResult.Error.RequestError.Timeout
+        } catch (_: SocketTimeoutException) {
+            return RequestResult.Error.RequestError.Timeout
+        }
+
+        val meCode = meResponse.status.value
+        if (fallbackToAdmin && (meCode == 400 || meCode == 404)) {
+            val adminResponse = httpClient.get {
+                url {
+                    takeFrom(normalizedUrl)
+                    appendEncodedPathSegments("System", "Info")
+                }
+                header("Authorization", authorizationHeader)
+                header("X-Emby-Token", token)
+            }
+            if (!adminResponse.status.isSuccess()) {
+                return RequestResult.Error.ApiError(adminResponse.status.value)
+            }
+            return parseAdminSystemInfo(adminResponse)
+        }
+
+        if (!meResponse.status.isSuccess()) {
+            return RequestResult.Error.ApiError(meCode)
+        }
+
+        return try {
+            val userInfo = meResponse.body<JellyfinUserInfo>()
+            if (userInfo.id.isBlank()) {
+                RequestResult.Success(
+                    JellyfinConnectionTestState.Failure(JellyfinConnectionError.UnexpectedResponse(null)),
+                )
+            } else {
+                settingsManager.jellyfinUserId.value = userInfo.id
+                userInfo.name?.takeIf { it.isNotBlank() }?.let {
+                    settingsManager.jellyfinUsername.value = it
+                }
+                val publicInfo = fetchPublicSystemInfo(normalizedUrl)
+                RequestResult.Success(
+                    JellyfinConnectionTestState.Success(
+                        serverName = publicInfo?.serverName?.takeIf { it.isNotBlank() },
+                        version = publicInfo?.version?.takeIf { it.isNotBlank() },
+                        username = userInfo.name?.takeIf { it.isNotBlank() },
+                    ),
+                )
+            }
+        } catch (e: NoTransformationFoundException) {
+            RequestResult.Success(
+                JellyfinConnectionTestState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+            )
+        } catch (e: JsonConvertException) {
+            RequestResult.Success(
+                JellyfinConnectionTestState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+            )
+        } catch (e: SerializationException) {
+            RequestResult.Success(
+                JellyfinConnectionTestState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+            )
+        }
+    }
+
+    private suspend fun parseAdminSystemInfo(response: HttpResponse): RequestResult<JellyfinConnectionTestState> = try {
+        val info = response.body<JellyfinSystemInfo>()
+        if (info.serverName.isNullOrBlank() && info.version.isNullOrBlank()) {
+            RequestResult.Success(
+                JellyfinConnectionTestState.Failure(JellyfinConnectionError.UnexpectedResponse(null)),
+            )
+        } else {
+            RequestResult.Success(
+                JellyfinConnectionTestState.Success(
+                    serverName = info.serverName?.takeIf { it.isNotBlank() },
+                    version = info.version?.takeIf { it.isNotBlank() },
+                    username = null,
+                ),
+            )
+        }
+    } catch (e: NoTransformationFoundException) {
+        RequestResult.Success(
+            JellyfinConnectionTestState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+        )
+    } catch (e: JsonConvertException) {
+        RequestResult.Success(
+            JellyfinConnectionTestState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+        )
+    } catch (e: SerializationException) {
+        RequestResult.Success(
+            JellyfinConnectionTestState.Failure(JellyfinConnectionError.UnexpectedResponse(e.message)),
+        )
+    }
+
+    private suspend fun fetchPublicSystemInfo(normalizedUrl: String): JellyfinSystemInfo? = runCatching {
+        val response = httpClient.get {
+            url {
+                takeFrom(normalizedUrl)
+                appendEncodedPathSegments("System", "Info", "Public")
+            }
+        }
+        if (response.status.isSuccess()) {
+            response.body<JellyfinSystemInfo>()
+        } else {
+            null
+        }
+    }.getOrNull()
+
+    private fun validateServerUrl(serverUrl: String): String? {
+        val normalizedUrl = normalizeBaseUrl(serverUrl) ?: return null
+        val parsedUrl = runCatching { Url(normalizedUrl) }.getOrNull()
+        return if (parsedUrl == null || parsedUrl.host.isBlank()) null else normalizedUrl
+    }
+
+    private fun mapRequestError(
+        error: RequestResult.Error,
+        isPasswordAuth: Boolean,
+    ): JellyfinConnectionError = when (error) {
         is RequestResult.Error.ApiError -> when (error.code) {
-            401 -> JellyfinConnectionError.InvalidApiKey
+            401 -> if (isPasswordAuth) {
+                JellyfinConnectionError.InvalidCredentials
+            } else {
+                JellyfinConnectionError.InvalidApiKey
+            }
             403 -> JellyfinConnectionError.Forbidden
             404 -> JellyfinConnectionError.EndpointNotFound
             else -> JellyfinConnectionError.HttpError(error.code)

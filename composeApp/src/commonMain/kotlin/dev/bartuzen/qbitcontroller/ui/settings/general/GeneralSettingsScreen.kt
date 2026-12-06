@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,8 +34,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,7 +46,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +56,7 @@ import dev.bartuzen.qbitcontroller.data.TrafficStats
 import dev.bartuzen.qbitcontroller.generated.BuildConfig
 import dev.bartuzen.qbitcontroller.model.JellyfinConnectionError
 import dev.bartuzen.qbitcontroller.model.JellyfinConnectionTestState
+import dev.bartuzen.qbitcontroller.model.JellyfinLoginState
 import dev.bartuzen.qbitcontroller.preferences.ListPreference
 import dev.bartuzen.qbitcontroller.preferences.ListPreferenceType
 import dev.bartuzen.qbitcontroller.preferences.LocalPreferenceTheme
@@ -58,6 +64,7 @@ import dev.bartuzen.qbitcontroller.preferences.Preference
 import dev.bartuzen.qbitcontroller.preferences.PreferenceCategory
 import dev.bartuzen.qbitcontroller.preferences.SwitchPreference
 import dev.bartuzen.qbitcontroller.preferences.TextFieldPreference
+import dev.bartuzen.qbitcontroller.ui.components.Dialog
 import dev.bartuzen.qbitcontroller.ui.theme.LocalCustomColors
 import dev.bartuzen.qbitcontroller.utils.Platform
 import dev.bartuzen.qbitcontroller.utils.areNotificationsEnabled
@@ -68,6 +75,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.koin.compose.viewmodel.koinViewModel
 import qbitcontroller.composeapp.generated.resources.Res
+import qbitcontroller.composeapp.generated.resources.dialog_cancel
 import qbitcontroller.composeapp.generated.resources.error_invalid_interval_optional
 import qbitcontroller.composeapp.generated.resources.settings_category_general
 import qbitcontroller.composeapp.generated.resources.settings_category_jellyfin
@@ -79,8 +87,16 @@ import qbitcontroller.composeapp.generated.resources.settings_hide_server_urls_d
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_api_key
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_api_key_placeholder
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_configured
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_configured_user
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_duplicate_check_enabled
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_duplicate_check_enabled_desc
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_login
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_login_action
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_login_desc
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_login_dialog_desc
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_login_password
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_login_signed_in
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_login_username
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_not_configured
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_server_url
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_server_url_placeholder
@@ -89,9 +105,11 @@ import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_conn
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_cannot_connect
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_empty_api_key
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_empty_url
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_empty_username
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_forbidden
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_http
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_invalid_api_key
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_invalid_credentials
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_invalid_url
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_no_internet
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_not_found
@@ -103,6 +121,7 @@ import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_erro
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_failed
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_failed_title
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_success
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_success_user
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_success_with_info
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_testing
 import qbitcontroller.composeapp.generated.resources.settings_notification_check_interval
@@ -348,20 +367,145 @@ fun GeneralSettingsScreen(
 
             item {
                 val jellyfinApiKey by viewModel.jellyfinApiKey.flow.collectAsStateWithLifecycle()
+                val jellyfinUsername by viewModel.jellyfinUsername.flow.collectAsStateWithLifecycle()
+                val loginState by viewModel.jellyfinLoginState.collectAsStateWithLifecycle()
+                var showLoginDialog by rememberSaveable { mutableStateOf(false) }
+
+                LaunchedEffect(loginState) {
+                    if (loginState is JellyfinLoginState.Success) {
+                        showLoginDialog = false
+                        viewModel.resetJellyfinLoginState()
+                    }
+                }
+
+                if (showLoginDialog) {
+                    var usernameInput by rememberSaveable { mutableStateOf(jellyfinUsername) }
+                    var passwordInput by rememberSaveable { mutableStateOf("") }
+                    val isLoggingIn = loginState is JellyfinLoginState.LoggingIn
+
+                    Dialog(
+                        onDismissRequest = {
+                            if (!isLoggingIn) {
+                                showLoginDialog = false
+                                viewModel.resetJellyfinLoginState()
+                            }
+                        },
+                        title = { Text(text = stringResource(Res.string.settings_jellyfin_login)) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = stringResource(Res.string.settings_jellyfin_login_dialog_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = usernameInput,
+                                    onValueChange = { usernameInput = it },
+                                    label = {
+                                        Text(text = stringResource(Res.string.settings_jellyfin_login_username))
+                                    },
+                                    singleLine = true,
+                                    enabled = !isLoggingIn,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OutlinedTextField(
+                                    value = passwordInput,
+                                    onValueChange = { passwordInput = it },
+                                    label = {
+                                        Text(text = stringResource(Res.string.settings_jellyfin_login_password))
+                                    },
+                                    singleLine = true,
+                                    enabled = !isLoggingIn,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Password,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (!isLoggingIn) {
+                                                viewModel.loginJellyfin(usernameInput, passwordInput)
+                                            }
+                                        },
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (loginState is JellyfinLoginState.Failure) {
+                                    Text(
+                                        text = formatJellyfinErrorReason(
+                                            (loginState as JellyfinLoginState.Failure).error,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !isLoggingIn,
+                                onClick = {
+                                    showLoginDialog = false
+                                    viewModel.resetJellyfinLoginState()
+                                },
+                            ) {
+                                Text(text = stringResource(Res.string.dialog_cancel))
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                enabled = !isLoggingIn,
+                                onClick = { viewModel.loginJellyfin(usernameInput, passwordInput) },
+                            ) {
+                                if (isLoggingIn) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text(text = stringResource(Res.string.settings_jellyfin_login_action))
+                                }
+                            }
+                        },
+                    )
+                }
+
+                Preference(
+                    title = { Text(text = stringResource(Res.string.settings_jellyfin_login)) },
+                    summary = {
+                        Text(
+                            text = if (jellyfinApiKey.isNotBlank() && jellyfinUsername.isNotBlank()) {
+                                stringResource(Res.string.settings_jellyfin_login_signed_in, jellyfinUsername)
+                            } else {
+                                stringResource(Res.string.settings_jellyfin_login_desc)
+                            },
+                        )
+                    },
+                    onClick = {
+                        viewModel.resetJellyfinLoginState()
+                        showLoginDialog = true
+                    },
+                )
+            }
+
+            item {
+                val jellyfinApiKey by viewModel.jellyfinApiKey.flow.collectAsStateWithLifecycle()
+                val jellyfinUsername by viewModel.jellyfinUsername.flow.collectAsStateWithLifecycle()
                 TextFieldPreference(
                     value = jellyfinApiKey,
-                    onValueChange = {
-                        viewModel.jellyfinApiKey.value = it
-                        viewModel.resetJellyfinConnectionTest()
-                    },
+                    onValueChange = { viewModel.onJellyfinManualTokenChanged(it) },
                     textToValue = { it.trim() },
                     title = { Text(text = stringResource(Res.string.settings_jellyfin_api_key)) },
                     summary = {
                         Text(
-                            text = if (jellyfinApiKey.isBlank()) {
-                                stringResource(Res.string.settings_jellyfin_not_configured)
-                            } else {
-                                stringResource(Res.string.settings_jellyfin_configured)
+                            text = when {
+                                jellyfinApiKey.isBlank() ->
+                                    stringResource(Res.string.settings_jellyfin_not_configured)
+                                jellyfinUsername.isNotBlank() ->
+                                    stringResource(Res.string.settings_jellyfin_configured_user, jellyfinUsername)
+                                else ->
+                                    stringResource(Res.string.settings_jellyfin_configured)
                             },
                         )
                     },
@@ -535,12 +679,16 @@ fun GeneralSettingsScreen(
 
 @Composable
 private fun formatJellyfinSuccessText(state: JellyfinConnectionTestState.Success): String {
-    val info = listOfNotNull(
+    val serverInfo = listOfNotNull(
         state.serverName,
         state.version?.let { "v$it" },
     ).joinToString(" ")
-    return if (info.isNotEmpty()) {
-        stringResource(Res.string.settings_jellyfin_test_success_with_info, info)
+    val userSuffix = state.username?.let {
+        stringResource(Res.string.settings_jellyfin_test_success_user, it)
+    }
+    val combined = listOfNotNull(serverInfo.takeIf { it.isNotEmpty() }, userSuffix).joinToString(" ")
+    return if (combined.isNotEmpty()) {
+        stringResource(Res.string.settings_jellyfin_test_success_with_info, combined)
     } else {
         stringResource(Res.string.settings_jellyfin_test_success)
     }
@@ -552,10 +700,14 @@ private fun formatJellyfinErrorReason(error: JellyfinConnectionError): String = 
         stringResource(Res.string.settings_jellyfin_test_error_empty_url)
     JellyfinConnectionError.EmptyApiKey ->
         stringResource(Res.string.settings_jellyfin_test_error_empty_api_key)
+    JellyfinConnectionError.EmptyUsername ->
+        stringResource(Res.string.settings_jellyfin_test_error_empty_username)
     JellyfinConnectionError.InvalidUrl ->
         stringResource(Res.string.settings_jellyfin_test_error_invalid_url)
     JellyfinConnectionError.InvalidApiKey ->
         stringResource(Res.string.settings_jellyfin_test_error_invalid_api_key)
+    JellyfinConnectionError.InvalidCredentials ->
+        stringResource(Res.string.settings_jellyfin_test_error_invalid_credentials)
     JellyfinConnectionError.Forbidden ->
         stringResource(Res.string.settings_jellyfin_test_error_forbidden)
     JellyfinConnectionError.EndpointNotFound ->
