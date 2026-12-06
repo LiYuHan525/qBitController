@@ -60,9 +60,9 @@ class JellyfinApiService(
             json(json)
         }
         install(HttpTimeout) {
-            connectTimeoutMillis = 5_000
-            requestTimeoutMillis = 8_000
-            socketTimeoutMillis = 8_000
+            connectTimeoutMillis = 8_000
+            requestTimeoutMillis = 15_000
+            socketTimeoutMillis = 15_000
         }
     }
 
@@ -84,22 +84,32 @@ class JellyfinApiService(
                 ?: return@withContext Result.failure(IllegalArgumentException("Invalid Jellyfin server URL"))
 
             val trimmedUserId = userId.trim()
-            val response = httpClient.get {
+            val trimmedToken = apiKey.trim()
+
+            suspend fun executeSearch(useLegacyUserPath: Boolean): HttpResponse = httpClient.get {
                 url {
                     takeFrom(normalizedUrl)
-                    if (trimmedUserId.isNotEmpty()) {
+                    if (useLegacyUserPath && trimmedUserId.isNotEmpty()) {
                         appendEncodedPathSegments("Users", trimmedUserId, "Items")
                     } else {
                         appendEncodedPathSegments("Items")
+                        if (trimmedUserId.isNotEmpty()) {
+                            parameters.append("userId", trimmedUserId)
+                        }
                     }
                     parameters.append("searchTerm", searchTerm)
                     parameters.append("recursive", "true")
-                    parameters.append("includeItemTypes", "Movie,Series,Episode")
-                    parameters.append("fields", "Path,MediaSources,ProductionYear,OriginalTitle")
+                    parameters.append("includeItemTypes", "Movie,Series,Episode,Video")
+                    parameters.append("fields", "Path,MediaSources,OriginalTitle")
                     parameters.append("limit", limit.toString())
                 }
                 header("Authorization", authorizationHeader)
-                header("X-Emby-Token", apiKey.trim())
+                header("X-Emby-Token", trimmedToken)
+            }
+
+            var response = executeSearch(useLegacyUserPath = false)
+            if (response.status.value == 404 && trimmedUserId.isNotEmpty()) {
+                response = executeSearch(useLegacyUserPath = true)
             }
 
             if (!response.status.isSuccess()) {
