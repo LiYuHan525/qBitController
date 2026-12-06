@@ -683,6 +683,10 @@
     <string name="settings_traffic_stats_in_list_none">无</string>
     <string name="settings_hide_server_urls">在侧边栏隐藏服务器 URL</string>
     <string name="settings_hide_server_urls_desc">对于没有名称的服务器，URL 仍会显示</string>
+    <string name="settings_show_rss_tab">显示 RSS</string>
+    <string name="settings_show_rss_tab_desc">在导航栏中显示或隐藏 RSS 页面</string>
+    <string name="settings_show_logs_tab">显示并记录日志</string>
+    <string name="settings_show_logs_tab_desc">在导航栏中显示日志；关闭后将隐藏入口并停止拉取和记录日志</string>
     <string name="settings_traffic_stats_in_list">列表中的流量统计</string>
     <string name="settings_traffic_stats_in_list_total">总计</string>
     <string name="settings_traffic_stats_in_list_session">会话</string>

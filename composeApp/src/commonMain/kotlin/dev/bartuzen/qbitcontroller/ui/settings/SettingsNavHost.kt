@@ -20,6 +20,7 @@ import dev.bartuzen.qbitcontroller.ui.settings.addeditserver.advanced.AdvancedSe
 import dev.bartuzen.qbitcontroller.ui.settings.addeditserver.advanced.AdvancedServerSettingsScreen
 import dev.bartuzen.qbitcontroller.ui.settings.appearance.AppearanceSettingsScreen
 import dev.bartuzen.qbitcontroller.ui.settings.general.GeneralSettingsScreen
+import dev.bartuzen.qbitcontroller.ui.settings.jellyfin.JellyfinSettingsScreen
 import dev.bartuzen.qbitcontroller.ui.settings.network.NetworkSettingsScreen
 import dev.bartuzen.qbitcontroller.ui.settings.servers.ServersScreen
 import dev.bartuzen.qbitcontroller.utils.DefaultTransitions
@@ -87,6 +88,9 @@ fun SettingsNavHost(
                 },
                 onNavigateToNetworkSettings = {
                     navController.navigateWithLifecycle(Destination.Settings.Network)
+                },
+                onNavigateToJellyfinSettings = {
+                    navController.navigateWithLifecycle(Destination.Settings.Jellyfin)
                 },
             )
         }
@@ -179,6 +183,12 @@ fun SettingsNavHost(
 
         composable<Destination.Settings.Network> {
             NetworkSettingsScreen(
+                onNavigateBack = { navController.navigateUp() },
+            )
+        }
+
+        composable<Destination.Settings.Jellyfin> {
+            JellyfinSettingsScreen(
                 onNavigateBack = { navController.navigateUp() },
             )
         }

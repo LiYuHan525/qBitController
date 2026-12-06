@@ -51,7 +51,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -148,53 +148,87 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
             }
         }
 
-        val tabs = remember(currentServer == null) {
-            listOf(
-                BottomNavigationItem(
-                    title = Res.string.destination_torrents,
-                    enabled = true,
-                    unselectedIcon = Icons.AutoMirrored.Outlined.List,
-                    selectedIcon = Icons.AutoMirrored.Filled.List,
-                    destination = NavHostDestination.Torrents,
-                ),
-                BottomNavigationItem(
-                    title = Res.string.destination_search,
-                    enabled = currentServer != null,
-                    unselectedIcon = Icons.Outlined.Search,
-                    selectedIcon = Icons.Filled.Search,
-                    destination = NavHostDestination.Search,
-                ),
-                BottomNavigationItem(
-                    title = Res.string.destination_rss,
-                    enabled = currentServer != null,
-                    unselectedIcon = Icons.Outlined.RssFeed,
-                    selectedIcon = Icons.Filled.RssFeed,
-                    destination = NavHostDestination.Rss,
-                ),
-                BottomNavigationItem(
-                    title = Res.string.destination_logs,
-                    enabled = currentServer != null,
-                    unselectedIcon = Icons.Outlined.Description,
-                    selectedIcon = Icons.Filled.Description,
-                    destination = NavHostDestination.Logs,
-                ),
-                BottomNavigationItem(
-                    title = Res.string.destination_settings,
-                    enabled = true,
-                    unselectedIcon = Icons.Outlined.Settings,
-                    selectedIcon = Icons.Filled.Settings,
-                    destination = NavHostDestination.Settings,
-                ),
+        val showRssTab by settingsManager.showRssTab.flow.collectAsStateWithLifecycle()
+        val showLogsTab by settingsManager.showLogsTab.flow.collectAsStateWithLifecycle()
+
+        val tabs = remember(currentServer == null, showRssTab, showLogsTab) {
+            buildList {
+                add(
+                    BottomNavigationItem(
+                        title = Res.string.destination_torrents,
+                        enabled = true,
+                        unselectedIcon = Icons.AutoMirrored.Outlined.List,
+                        selectedIcon = Icons.AutoMirrored.Filled.List,
+                        destination = NavHostDestination.Torrents,
+                    ),
+                )
+                add(
+                    BottomNavigationItem(
+                        title = Res.string.destination_search,
+                        enabled = currentServer != null,
+                        unselectedIcon = Icons.Outlined.Search,
+                        selectedIcon = Icons.Filled.Search,
+                        destination = NavHostDestination.Search,
+                    ),
+                )
+                if (showRssTab) {
+                    add(
+                        BottomNavigationItem(
+                            title = Res.string.destination_rss,
+                            enabled = currentServer != null,
+                            unselectedIcon = Icons.Outlined.RssFeed,
+                            selectedIcon = Icons.Filled.RssFeed,
+                            destination = NavHostDestination.Rss,
+                        ),
+                    )
+                }
+                if (showLogsTab) {
+                    add(
+                        BottomNavigationItem(
+                            title = Res.string.destination_logs,
+                            enabled = currentServer != null,
+                            unselectedIcon = Icons.Outlined.Description,
+                            selectedIcon = Icons.Filled.Description,
+                            destination = NavHostDestination.Logs,
+                        ),
+                    )
+                }
+                add(
+                    BottomNavigationItem(
+                        title = Res.string.destination_settings,
+                        enabled = true,
+                        unselectedIcon = Icons.Outlined.Settings,
+                        selectedIcon = Icons.Filled.Settings,
+                        destination = NavHostDestination.Settings,
+                    ),
+                )
+            }
+        }
+
+        val navigateToStartChannels = remember {
+            mapOf<NavHostDestination, Channel<Unit>>(
+                NavHostDestination.Torrents to Channel(),
+                NavHostDestination.Search to Channel(),
+                NavHostDestination.Rss to Channel(),
+                NavHostDestination.Logs to Channel(),
+                NavHostDestination.Settings to Channel(),
             )
         }
 
-        val navigateToStartChannels = remember { List(tabs.size) { Channel<Unit>() } }
-
         val navController = rememberNavController()
-        var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-        PersistentLaunchedEffect(selectedTabIndex) {
+        var selectedDestinationKey by rememberSaveable { mutableStateOf(NavHostDestination.Torrents.toKey()) }
+        val selectedDestination = selectedDestinationKey.toNavHostDestination()
+
+        LaunchedEffect(showRssTab, showLogsTab) {
+            if ((!showRssTab && selectedDestination == NavHostDestination.Rss) ||
+                (!showLogsTab && selectedDestination == NavHostDestination.Logs)
+            ) {
+                selectedDestinationKey = NavHostDestination.Torrents.toKey()
+            }
+        }
+        PersistentLaunchedEffect(selectedDestinationKey) {
             try {
-                navController.navigate(tabs[selectedTabIndex].destination) {
+                navController.navigate(selectedDestinationKey.toNavHostDestination()) {
                     popUpTo(navController.graph.findStartDestination().id) {
                         saveState = true
                     }
@@ -211,23 +245,23 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
             navigationFlow?.collect { destination ->
                 when (destination) {
                     is DeepLinkDestination.TorrentList -> {
-                        selectedTabIndex = 0
+                        selectedDestinationKey = NavHostDestination.Torrents.toKey()
                         if (destination.serverId != null) {
                             serverManager.getServerOrNull(destination.serverId)?.let { currentServer = it }
                         }
                         torrentsDeepLinkChannel.send(destination)
                     }
                     is DeepLinkDestination.Torrent -> {
-                        selectedTabIndex = 0
+                        selectedDestinationKey = NavHostDestination.Torrents.toKey()
                         torrentsDeepLinkChannel.send(destination)
                         serverManager.getServerOrNull(destination.serverId)?.let { currentServer = it }
                     }
                     is DeepLinkDestination.AddTorrent -> {
-                        selectedTabIndex = 0
+                        selectedDestinationKey = NavHostDestination.Torrents.toKey()
                         torrentsDeepLinkChannel.send(destination)
                     }
                     DeepLinkDestination.Settings -> {
-                        selectedTabIndex = 4
+                        selectedDestinationKey = NavHostDestination.Settings.toKey()
                         settingsDeepLinkChannel.send(destination)
                     }
                 }
@@ -257,22 +291,23 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
                         Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.safeDrawing))
                         Spacer(modifier = Modifier.weight(1f))
 
-                        tabs.forEachIndexed { index, item ->
+                        tabs.forEach { item ->
+                            val isSelected = item.destination == selectedDestination
                             NavigationRailItem(
-                                selected = index == selectedTabIndex,
+                                selected = isSelected,
                                 onClick = {
-                                    if (selectedTabIndex != index) {
-                                        selectedTabIndex = index
+                                    if (!isSelected) {
+                                        selectedDestinationKey = item.destination.toKey()
                                     } else {
                                         scope.launch {
-                                            navigateToStartChannels[selectedTabIndex].send(Unit)
+                                            navigateToStartChannels[item.destination]?.send(Unit)
                                         }
                                     }
                                 },
                                 label = { Text(text = stringResource(item.title)) },
                                 icon = {
                                     Icon(
-                                        imageVector = if (index == selectedTabIndex) {
+                                        imageVector = if (isSelected) {
                                             item.selectedIcon
                                         } else {
                                             item.unselectedIcon
@@ -311,22 +346,23 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
                         exit = shrinkVertically(),
                     ) {
                         NavigationBar {
-                            tabs.forEachIndexed { index, item ->
+                            tabs.forEach { item ->
+                                val isSelected = item.destination == selectedDestination
                                 NavigationBarItem(
-                                    selected = index == selectedTabIndex,
+                                    selected = isSelected,
                                     onClick = {
-                                        if (selectedTabIndex != index) {
-                                            selectedTabIndex = index
+                                        if (!isSelected) {
+                                            selectedDestinationKey = item.destination.toKey()
                                         } else {
                                             scope.launch {
-                                                navigateToStartChannels[selectedTabIndex].send(Unit)
+                                                navigateToStartChannels[item.destination]?.send(Unit)
                                             }
                                         }
                                     },
                                     label = { Text(text = stringResource(item.title)) },
                                     icon = {
                                         Icon(
-                                            imageVector = if (index == selectedTabIndex) {
+                                            imageVector = if (isSelected) {
                                                 item.selectedIcon
                                             } else {
                                                 item.unselectedIcon
@@ -369,11 +405,16 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
                     composable<NavHostDestination.Torrents> {
                         TorrentsNavHost(
                             currentServer = currentServer,
-                            navigateToStartFlow = navigateToStartChannels[0].receiveAsFlow(),
+                            navigateToStartFlow = navigateToStartChannels.getValue(NavHostDestination.Torrents)
+                                .receiveAsFlow(),
                             torrentsDeepLinkFlow = torrentsDeepLinkChannel.receiveAsFlow(),
                             onSelectServer = { currentServer = serverManager.getServer(it) },
-                            onNavigateToRss = { selectedTabIndex = 2 },
-                            onNavigateToSearch = { selectedTabIndex = 1 },
+                            onNavigateToRss = {
+                                if (showRssTab) {
+                                    selectedDestinationKey = NavHostDestination.Rss.toKey()
+                                }
+                            },
+                            onNavigateToSearch = { selectedDestinationKey = NavHostDestination.Search.toKey() },
                             onShowNotificationPermission = { showNotificationPermission = true },
                         )
                     }
@@ -381,51 +422,56 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
                     composable<NavHostDestination.Search> {
                         BackHandler {
                             if (currentPlatform != Platform.Mobile.IOS) {
-                                selectedTabIndex = 0
+                                selectedDestinationKey = NavHostDestination.Torrents.toKey()
                             }
                         }
 
                         SearchNavHost(
                             serverConfig = currentServer,
-                            navigateToStartFlow = navigateToStartChannels[1].receiveAsFlow(),
+                            navigateToStartFlow = navigateToStartChannels.getValue(NavHostDestination.Search)
+                                .receiveAsFlow(),
                         )
                     }
 
                     composable<NavHostDestination.Rss> {
                         BackHandler {
                             if (currentPlatform != Platform.Mobile.IOS) {
-                                selectedTabIndex = 0
+                                selectedDestinationKey = NavHostDestination.Torrents.toKey()
                             }
                         }
 
                         RssNavHost(
                             serverConfig = currentServer,
-                            navigateToStartFlow = navigateToStartChannels[2].receiveAsFlow(),
+                            navigateToStartFlow = navigateToStartChannels.getValue(NavHostDestination.Rss)
+                                .receiveAsFlow(),
                         )
                     }
 
                     composable<NavHostDestination.Logs> {
                         BackHandler {
                             if (currentPlatform != Platform.Mobile.IOS) {
-                                selectedTabIndex = 0
+                                selectedDestinationKey = NavHostDestination.Torrents.toKey()
                             }
                         }
 
                         LogsNavHost(
                             serverConfig = currentServer,
-                            navigateToStartFlow = navigateToStartChannels[3].receiveAsFlow(),
+                            isLogsEnabled = showLogsTab,
+                            navigateToStartFlow = navigateToStartChannels.getValue(NavHostDestination.Logs)
+                                .receiveAsFlow(),
                         )
                     }
 
                     composable<NavHostDestination.Settings> {
                         BackHandler {
                             if (currentPlatform != Platform.Mobile.IOS) {
-                                selectedTabIndex = 0
+                                selectedDestinationKey = NavHostDestination.Torrents.toKey()
                             }
                         }
 
                         SettingsNavHost(
-                            navigateToStartFlow = navigateToStartChannels[4].receiveAsFlow(),
+                            navigateToStartFlow = navigateToStartChannels.getValue(NavHostDestination.Settings)
+                                .receiveAsFlow(),
                             onShowNotificationPermission = { showNotificationPermission = true },
                             settingsDeepLinkFlow = settingsDeepLinkChannel.receiveAsFlow(),
                         )
@@ -443,3 +489,19 @@ private data class BottomNavigationItem(
     val selectedIcon: ImageVector,
     val destination: NavHostDestination,
 )
+
+private fun NavHostDestination.toKey(): String = when (this) {
+    NavHostDestination.Torrents -> "torrents"
+    NavHostDestination.Search -> "search"
+    NavHostDestination.Rss -> "rss"
+    NavHostDestination.Logs -> "logs"
+    NavHostDestination.Settings -> "settings"
+}
+
+private fun String.toNavHostDestination(): NavHostDestination = when (this) {
+    "search" -> NavHostDestination.Search
+    "rss" -> NavHostDestination.Rss
+    "logs" -> NavHostDestination.Logs
+    "settings" -> NavHostDestination.Settings
+    else -> NavHostDestination.Torrents
+}

@@ -2,6 +2,7 @@ package dev.bartuzen.qbitcontroller.ui.log
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bartuzen.qbitcontroller.data.SettingsManager
 import dev.bartuzen.qbitcontroller.data.repositories.log.LogRepository
 import dev.bartuzen.qbitcontroller.model.Log
 import dev.bartuzen.qbitcontroller.network.RequestResult
@@ -14,6 +15,7 @@ import kotlinx.coroutines.launch
 class LogViewModel(
     private val serverId: Int,
     private val repository: LogRepository,
+    private val settingsManager: SettingsManager,
 ) : ViewModel() {
     private val _logs = MutableStateFlow<List<Log>?>(null)
     val logs = _logs.asStateFlow()
@@ -28,10 +30,18 @@ class LogViewModel(
     val isRefreshing = _isRefreshing.asStateFlow()
 
     init {
-        loadLogs()
+        if (settingsManager.showLogsTab.value) {
+            loadLogs()
+        } else {
+            _logs.value = emptyList()
+        }
     }
 
     private fun updateLogs() = viewModelScope.launch {
+        if (!settingsManager.showLogsTab.value) {
+            _logs.value = emptyList()
+            return@launch
+        }
         when (val result = repository.getLog(serverId)) {
             is RequestResult.Success -> {
                 _logs.value = result.data.reversed()
@@ -43,6 +53,10 @@ class LogViewModel(
     }
 
     fun loadLogs() {
+        if (!settingsManager.showLogsTab.value) {
+            _logs.value = emptyList()
+            return
+        }
         if (!isLoading.value) {
             _isLoading.value = true
             updateLogs().invokeOnCompletion {
@@ -52,6 +66,10 @@ class LogViewModel(
     }
 
     fun refreshLogs() {
+        if (!settingsManager.showLogsTab.value) {
+            _logs.value = emptyList()
+            return
+        }
         if (!isRefreshing.value) {
             _isRefreshing.value = true
             updateLogs().invokeOnCompletion {

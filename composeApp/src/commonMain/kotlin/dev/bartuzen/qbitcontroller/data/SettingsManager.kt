@@ -42,6 +42,9 @@ open class SettingsManager(
 
     val checkUpdates = preference(settings, "checkUpdates", true)
 
+    val showRssTab = preference(settings, "show_rss_tab", true)
+    val showLogsTab = preference(settings, "show_logs_tab", true)
+
     val jellyfinServerUrl = preference(settings, "jellyfin_server_url", "")
     val jellyfinApiKey = preference(settings, "jellyfin_api_key", "")
     val jellyfinUserId = preference(settings, "jellyfin_user_id", "")

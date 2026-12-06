@@ -18,13 +18,18 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.json.Json
 
 @Composable
-fun LogsNavHost(serverConfig: ServerConfig?, navigateToStartFlow: Flow<Unit>, modifier: Modifier = Modifier) {
+fun LogsNavHost(
+    serverConfig: ServerConfig?,
+    isLogsEnabled: Boolean,
+    navigateToStartFlow: Flow<Unit>,
+    modifier: Modifier = Modifier,
+) {
     val navController = rememberNavController()
     registerCurrentScreenTelemetry(navController)
 
-    PersistentLaunchedEffect(Json.encodeToString(serverConfig)) {
+    PersistentLaunchedEffect(Json.encodeToString(serverConfig), isLogsEnabled) {
         val serverId = serverConfig?.id
-        if (serverId != null) {
+        if (serverId != null && isLogsEnabled) {
             navController.navigate(Destination.Log(serverId)) {
                 popUpTo(0) {
                     inclusive = true

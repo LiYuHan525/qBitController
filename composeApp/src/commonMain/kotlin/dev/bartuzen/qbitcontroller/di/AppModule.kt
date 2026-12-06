@@ -35,6 +35,7 @@ import dev.bartuzen.qbitcontroller.ui.search.start.SearchStartViewModel
 import dev.bartuzen.qbitcontroller.ui.settings.addeditserver.AddEditServerViewModel
 import dev.bartuzen.qbitcontroller.ui.settings.appearance.AppearanceSettingsViewModel
 import dev.bartuzen.qbitcontroller.ui.settings.general.GeneralSettingsViewModel
+import dev.bartuzen.qbitcontroller.ui.settings.jellyfin.JellyfinSettingsViewModel
 import dev.bartuzen.qbitcontroller.ui.settings.network.NetworkSettingsViewModel
 import dev.bartuzen.qbitcontroller.ui.settings.servers.ServersViewModel
 import dev.bartuzen.qbitcontroller.ui.torrent.tabs.files.TorrentFilesViewModel
@@ -108,13 +109,14 @@ val appModule = module {
     }
     viewModel { (serverId: Int) -> SearchPluginsViewModel(serverId, get()) }
 
-    viewModel { (serverId: Int) -> LogViewModel(serverId, get()) }
+    viewModel { (serverId: Int) -> LogViewModel(serverId, get(), get()) }
 
     viewModelOf(::ServersViewModel)
     viewModel { (serverId: Int?) -> AddEditServerViewModel(serverId, get(), get()) }
     viewModelOf(::GeneralSettingsViewModel)
     viewModelOf(::AppearanceSettingsViewModel)
     viewModelOf(::NetworkSettingsViewModel)
+    viewModelOf(::JellyfinSettingsViewModel)
 }
 
 expect val platformModule: Module

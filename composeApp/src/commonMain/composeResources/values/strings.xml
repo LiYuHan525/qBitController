@@ -741,6 +741,10 @@
     <string name="settings_remember_last_selected_server">Remember the last selected server</string>
     <string name="settings_hide_server_urls">Hide server URLs in the sidebar</string>
     <string name="settings_hide_server_urls_desc">URLs will still be shown for servers without a name</string>
+    <string name="settings_show_rss_tab">Show RSS</string>
+    <string name="settings_show_rss_tab_desc">Show or hide the RSS tab in the navigation bar</string>
+    <string name="settings_show_logs_tab">Show and record logs</string>
+    <string name="settings_show_logs_tab_desc">Show the Logs tab; when disabled, logs are hidden and no longer fetched or recorded</string>
     <string name="settings_notification_check_interval">Notification check interval</string>
     <plurals name="settings_notification_check_interval_description">
         <item quantity="one">%1$d minute</item>
