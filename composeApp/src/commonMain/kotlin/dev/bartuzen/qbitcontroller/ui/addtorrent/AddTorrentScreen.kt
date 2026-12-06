@@ -106,6 +106,7 @@ import dev.bartuzen.qbitcontroller.ui.components.CategoryChip
 import dev.bartuzen.qbitcontroller.ui.components.CheckboxWithLabel
 import dev.bartuzen.qbitcontroller.ui.components.Dialog
 import dev.bartuzen.qbitcontroller.ui.components.DropdownMenuItem
+import dev.bartuzen.qbitcontroller.ui.components.JellyfinCodeTagPills
 import dev.bartuzen.qbitcontroller.ui.components.PullToRefreshBox
 import dev.bartuzen.qbitcontroller.ui.components.SwipeableSnackbarHost
 import dev.bartuzen.qbitcontroller.ui.components.TagChip
@@ -474,6 +475,7 @@ fun AddTorrentScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
                         )
+                        JellyfinCodeTagPills(tags = duplicateState.incomingCodeTags)
                         HorizontalDivider()
                         duplicateState.items.forEachIndexed { index, item ->
                             if (index > 0) {
@@ -1479,6 +1481,10 @@ private fun JellyfinDuplicateCheckCard(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
+                                    JellyfinCodeTagPills(
+                                        tags = currentState.incomingCodeTags,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
                                 }
                             }
 
@@ -1578,6 +1584,11 @@ private fun JellyfinMatchedItemRow(
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+        )
+
+        JellyfinCodeTagPills(
+            tags = item.extractedCodeTags,
+            modifier = Modifier.padding(vertical = 2.dp),
         )
 
         if (showSeparateTitle) {

@@ -29,6 +29,7 @@ import dev.bartuzen.qbitcontroller.ui.rss.articles.RssArticlesViewModel
 import dev.bartuzen.qbitcontroller.ui.rss.editrule.EditRssRuleViewModel
 import dev.bartuzen.qbitcontroller.ui.rss.feeds.RssFeedsViewModel
 import dev.bartuzen.qbitcontroller.ui.rss.rules.RssRulesViewModel
+import dev.bartuzen.qbitcontroller.ui.search.JellyfinSearchViewModel
 import dev.bartuzen.qbitcontroller.ui.search.plugins.SearchPluginsViewModel
 import dev.bartuzen.qbitcontroller.ui.search.result.SearchResultViewModel
 import dev.bartuzen.qbitcontroller.ui.search.start.SearchStartViewModel
@@ -103,6 +104,7 @@ val appModule = module {
     viewModel { (serverId: Int) -> RssRulesViewModel(serverId, get()) }
     viewModel { (serverId: Int, ruleName: String) -> EditRssRuleViewModel(serverId, ruleName, get(), get()) }
 
+    viewModelOf(::JellyfinSearchViewModel)
     viewModel { (serverId: Int) -> SearchStartViewModel(serverId, get()) }
     viewModel { (serverId: Int, searchQuery: String, category: String, plugins: String) ->
         SearchResultViewModel(serverId, searchQuery, category, plugins, get(), get(), get())

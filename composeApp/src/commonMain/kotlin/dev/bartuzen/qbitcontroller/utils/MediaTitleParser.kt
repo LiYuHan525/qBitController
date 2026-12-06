@@ -7,6 +7,7 @@ data class ParsedMediaTitle(
     val query: String,
     val year: Int? = null,
     val isCodeMatch: Boolean = false,
+    val codeTags: List<String> = emptyList(),
 )
 
 object MediaTitleParser {
@@ -23,8 +24,17 @@ object MediaTitleParser {
 
     private val codeRegex = Regex(
         pattern = "(?:^|[^A-Za-z0-9]|[0-9]{3})([A-Za-z]{2,5})([-_]?)([0-9]{3,5})" +
-            "(?=$|[^A-Za-z0-9]|(?:c|u|cu|uc|ch|sub|chs|cht|4k|hd|fhd)(?=$|[^A-Za-z0-9]))",
+            "(?=$|[^A-Za-z0-9]|(?:cu|uc|ch|ltx|sub|chs|cht|4k|hd|fhd|c|u)(?=$|[^A-Za-z0-9]))",
         option = RegexOption.IGNORE_CASE,
+    )
+
+    private val gluedSuffixRegex = Regex(
+        pattern = "^(cu|uc|ch|ltx|sub|chs|cht|4k|hd|fhd|c|u)(?=$|[^A-Za-z0-9])",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    private val chainedDashSuffixRegex = Regex(
+        pattern = "^[-_]([A-Za-z0-9]{1,8})(?=$|[^A-Za-z0-9])",
     )
 
     // Technical tokens that resemble [A-Z]{2,5}[0-9]{3,5} and should not be misclassified as Rule A codes
@@ -216,12 +226,13 @@ object MediaTitleParser {
         }
 
         // Rule A: Standardized code extraction takes highest priority
-        matchCode(withoutExtension)?.let { code ->
+        extractCodeAndTags(withoutExtension)?.let { (code, tags) ->
             return ParsedMediaTitle(
                 rawTitle = trimmed,
                 query = code,
                 year = null,
                 isCodeMatch = true,
+                codeTags = tags,
             )
         }
 
@@ -235,6 +246,102 @@ object MediaTitleParser {
     }
 
     fun parseFromFileName(fileName: String): ParsedMediaTitle? = parse(fileName)
+
+    /**
+     * Extracts normalized code and any chained suffix tags (such as `-U`, `-C`, `-LTX`, `-4K`)
+     * directly attached to the code (e.g. `ABCD-123-CU-LTX.mp4` -> `ABCD-123` + `["-C", "-U", "-LTX"]`).
+     */
+    fun extractCodeAndTags(text: String?): Pair<String, List<String>>? {
+        if (text.isNullOrBlank()) {
+            return null
+        }
+        val withoutExt = stripKnownExtension(text)
+        if (withoutExt.isEmpty()) {
+            return null
+        }
+
+        fc2CodeRegex.find(withoutExt)?.let { fc2Match ->
+            val code = "FC2-PPV-${fc2Match.groupValues[1]}"
+            val afterIndex = fc2Match.range.last + 1
+            val tags = parseSuffixTagsAfterCode(withoutExt, afterIndex)
+            return code to tags
+        }
+
+        val hasRegularTags = regularReleaseIndicatorRegex.containsMatchIn(withoutExt)
+        for (match in codeRegex.findAll(withoutExt)) {
+            val letters = match.groupValues[1]
+            val separator = match.groupValues[2]
+            val digits = match.groupValues[3]
+            val upperLetters = letters.uppercase()
+            val compactToken = "$upperLetters$digits"
+
+            if (compactToken in excludedCodeTokens) {
+                continue
+            }
+
+            val numericYear = if (digits.length == 4) digits.toIntOrNull() else null
+            if (numericYear != null && numericYear in 1900..2099) {
+                val isLikelyRegularMovieYear = separator == "_" ||
+                    (letters != upperLetters && hasRegularTags) ||
+                    (separator.isEmpty() && hasRegularTags)
+                if (isLikelyRegularMovieYear) {
+                    continue
+                }
+            }
+
+            val code = "$upperLetters-$digits"
+            val afterIndex = match.range.last + 1
+            val tags = parseSuffixTagsAfterCode(withoutExt, afterIndex)
+            return code to tags
+        }
+        return null
+    }
+
+    fun extractCodeTags(text: String?): List<String> = extractCodeAndTags(text)?.second ?: emptyList()
+
+    private fun parseSuffixTagsAfterCode(text: String, startIndex: Int): List<String> {
+        if (startIndex >= text.length) {
+            return emptyList()
+        }
+
+        val tags = mutableListOf<String>()
+        var cursor = startIndex
+
+        // 1. Optional glued suffix right after digits (e.g., ABCD-123CU, ABCD-123C, ABCD-123LTX)
+        gluedSuffixRegex.find(text.substring(cursor))?.let { glued ->
+            appendNormalizedTag(tags, glued.groupValues[1])
+            cursor += glued.range.last + 1
+        }
+
+        // 2. Zero or more chained dash/underscore suffix tags (e.g., -U, -C, -CU, -LTX, -4K, -CD1)
+        while (cursor < text.length) {
+            val match = chainedDashSuffixRegex.find(text.substring(cursor)) ?: break
+            val rawToken = match.groupValues[1]
+            // Stop if this looks like a 4-digit year rather than a suffix tag
+            if (rawToken.length == 4 && rawToken.toIntOrNull() in 1900..2099) {
+                break
+            }
+            appendNormalizedTag(tags, rawToken)
+            cursor += match.range.last + 1
+        }
+
+        return tags.distinct()
+    }
+
+    private fun appendNormalizedTag(target: MutableList<String>, rawToken: String) {
+        when (val upper = rawToken.trim().uppercase()) {
+            "" -> Unit
+            "CU" -> {
+                target.add("-C")
+                target.add("-U")
+            }
+            "UC" -> {
+                target.add("-U")
+                target.add("-C")
+            }
+            else -> target.add("-$upper")
+        }
+    }
 
     /**
      * Generates search query variants for a normalized code so Jellyfin hits both
@@ -353,39 +460,6 @@ object MediaTitleParser {
             current = stripped
         }
         return current
-    }
-
-    private fun matchCode(text: String): String? {
-        fc2CodeRegex.find(text)?.let { fc2Match ->
-            return "FC2-PPV-${fc2Match.groupValues[1]}"
-        }
-
-        val hasRegularTags = regularReleaseIndicatorRegex.containsMatchIn(text)
-        for (match in codeRegex.findAll(text)) {
-            val letters = match.groupValues[1]
-            val separator = match.groupValues[2]
-            val digits = match.groupValues[3]
-            val upperLetters = letters.uppercase()
-            val compactToken = "$upperLetters$digits"
-
-            if (compactToken in excludedCodeTokens) {
-                continue
-            }
-
-            // Avoid misclassifying regular movie titles like "Dune_2024.1080p.BluRay" as code "DUNE-2024"
-            val numericYear = if (digits.length == 4) digits.toIntOrNull() else null
-            if (numericYear != null && numericYear in 1900..2099) {
-                val isLikelyRegularMovieYear = separator == "_" ||
-                    (letters != upperLetters && hasRegularTags) ||
-                    (separator.isEmpty() && hasRegularTags)
-                if (isLikelyRegularMovieYear) {
-                    continue
-                }
-            }
-
-            return "$upperLetters-$digits"
-        }
-        return null
     }
 
     private fun parseRegularTitle(rawTitle: String, withoutExtension: String): ParsedMediaTitle? {

@@ -747,4 +747,19 @@
     <string name="torrent_add_jellyfin_confirm_title">发现媒体库重复资源</string>
     <string name="torrent_add_jellyfin_confirm_message">Jellyfin 媒体库中已存在以下相似影片。若需画质升级或洗版，仍可继续提交下载：</string>
     <string name="torrent_add_jellyfin_confirm_continue">仍要添加</string>
+    <string name="jellyfin_search_title">Jellyfin 媒体库搜索</string>
+    <string name="jellyfin_search_hint_code">输入编号或标题搜索（如 ABCD-123）</string>
+    <string name="jellyfin_search_hint_actor">输入主演姓名搜索</string>
+    <string name="jellyfin_search_mode_code">编号 / 标题</string>
+    <string name="jellyfin_search_mode_actor">主演</string>
+    <string name="jellyfin_search_idle_desc">仅检索你的 Jellyfin 媒体库，纯文字展示编号、标签、主演与发售时间（不加载图片）。</string>
+    <string name="jellyfin_search_not_configured">请先前往「设置 → 媒体库联动 (Jellyfin)」配置服务器地址并登录或填写 Token。</string>
+    <string name="jellyfin_search_empty">未在 Jellyfin 媒体库中找到与“%1$s”匹配的内容。</string>
+    <string name="jellyfin_search_error">Jellyfin 搜索失败</string>
+    <string name="jellyfin_search_result_count">共找到 %1$d 条结果</string>
+    <string name="jellyfin_search_result_count_code">共找到 %1$d 条结果（匹配编号：%2$s）</string>
+    <string name="jellyfin_search_actors">主演：%1$s</string>
+    <string name="jellyfin_search_release_date">发售时间：%1$s</string>
+    <string name="jellyfin_search_original_name">原名：%1$s</string>
+    <string name="jellyfin_search_copied">已复制：%1$s</string>
 </resources>

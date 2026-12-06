@@ -47,7 +47,6 @@ fun TorrentsNavHost(
     torrentsDeepLinkFlow: Flow<DeepLinkDestination>,
     onSelectServer: (serverId: Int) -> Unit,
     onNavigateToRss: () -> Unit,
-    onNavigateToSearch: () -> Unit,
     onShowNotificationPermission: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -146,7 +145,6 @@ fun TorrentsNavHost(
                     navController.navigateWithLifecycle(Destination.AddTorrent(initialServerId))
                 },
                 onNavigateToRss = onNavigateToRss,
-                onNavigateToSearch = onNavigateToSearch,
                 onNavigateToAddEditServer = { serverId ->
                     navController.navigateWithLifecycle(Destination.Settings.AddEditServer(serverId))
                 },

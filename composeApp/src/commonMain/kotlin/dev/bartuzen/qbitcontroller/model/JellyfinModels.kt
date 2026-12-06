@@ -1,5 +1,6 @@
 package dev.bartuzen.qbitcontroller.model
 
+import dev.bartuzen.qbitcontroller.utils.MediaTitleParser
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -25,12 +26,16 @@ data class JellyfinMediaItem(
     val type: String? = null,
     @SerialName("ProductionYear")
     val productionYear: Int? = null,
+    @SerialName("PremiereDate")
+    val premiereDate: String? = null,
     @SerialName("Path")
     val path: String? = null,
     @SerialName("Container")
     val container: String? = null,
     @SerialName("MediaSources")
     val mediaSources: List<JellyfinMediaSource> = emptyList(),
+    @SerialName("People")
+    val people: List<JellyfinPerson> = emptyList(),
 ) {
     val displayTitle: String
         get() = when {
@@ -65,6 +70,46 @@ data class JellyfinMediaItem(
         get() = existingFileName
             ?: originalTitle?.takeIf { it.isNotBlank() }
             ?: displayTitle
+
+    val extractedCode: String?
+        get() = listOfNotNull(
+            existingFileName,
+            originalTitle,
+            name,
+            displayPath,
+        ).firstNotNullOfOrNull { MediaTitleParser.extractCodeAndTags(it)?.first }
+
+    val extractedCodeTags: List<String>
+        get() {
+            val sources = buildList {
+                existingFileName?.let(::add)
+                mediaSources.forEach { source ->
+                    source.name?.takeIf { it.isNotBlank() }?.let(::add)
+                }
+                originalTitle?.takeIf { it.isNotBlank() }?.let(::add)
+                if (name.isNotBlank()) add(name)
+            }
+            return sources
+                .flatMap { MediaTitleParser.extractCodeTags(it) }
+                .distinct()
+        }
+
+    val actors: List<String>
+        get() = people
+            .filter {
+                it.type.isNullOrBlank() ||
+                    it.type.equals("Actor", ignoreCase = true) ||
+                    it.type.equals("GuestStar", ignoreCase = true)
+            }
+            .mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }
+            .distinct()
+
+    val releaseDateText: String?
+        get() = premiereDate
+            ?.trim()
+            ?.takeIf { it.length >= 10 && it[4] == '-' && it[7] == '-' }
+            ?.take(10)
+            ?: productionYear?.toString()
 
     val searchableTexts: List<String>
         get() = buildList {
@@ -159,6 +204,14 @@ data class JellyfinMediaStream(
     val videoRangeType: String? = null,
 )
 
+@Serializable
+data class JellyfinPerson(
+    @SerialName("Name")
+    val name: String? = null,
+    @SerialName("Type")
+    val type: String? = null,
+)
+
 sealed interface JellyfinDuplicateCheckState {
     data object Disabled : JellyfinDuplicateCheckState
 
@@ -172,6 +225,7 @@ sealed interface JellyfinDuplicateCheckState {
         val query: String,
         val rawInputTitle: String,
         val isCodeMatch: Boolean,
+        val incomingCodeTags: List<String> = emptyList(),
         val items: List<JellyfinMediaItem>,
     ) : JellyfinDuplicateCheckState
 
@@ -179,6 +233,35 @@ sealed interface JellyfinDuplicateCheckState {
         val query: String,
         val reason: String? = null,
     ) : JellyfinDuplicateCheckState
+}
+
+enum class JellyfinSearchMode {
+    CODE_OR_TITLE,
+    ACTOR,
+}
+
+sealed interface JellyfinLibrarySearchState {
+    data object Idle : JellyfinLibrarySearchState
+
+    data object NotConfigured : JellyfinLibrarySearchState
+
+    data class Searching(
+        val query: String,
+        val mode: JellyfinSearchMode,
+    ) : JellyfinLibrarySearchState
+
+    data class Results(
+        val query: String,
+        val mode: JellyfinSearchMode,
+        val normalizedCode: String?,
+        val items: List<JellyfinMediaItem>,
+    ) : JellyfinLibrarySearchState
+
+    data class Error(
+        val query: String,
+        val mode: JellyfinSearchMode,
+        val reason: String?,
+    ) : JellyfinLibrarySearchState
 }
 
 @Serializable

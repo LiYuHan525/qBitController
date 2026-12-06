@@ -165,7 +165,7 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
                 add(
                     BottomNavigationItem(
                         title = Res.string.destination_search,
-                        enabled = currentServer != null,
+                        enabled = true,
                         unselectedIcon = Icons.Outlined.Search,
                         selectedIcon = Icons.Filled.Search,
                         destination = NavHostDestination.Search,
@@ -414,7 +414,6 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
                                     selectedDestinationKey = NavHostDestination.Rss.toKey()
                                 }
                             },
-                            onNavigateToSearch = { selectedDestinationKey = NavHostDestination.Search.toKey() },
                             onShowNotificationPermission = { showNotificationPermission = true },
                         )
                     }
@@ -427,7 +426,6 @@ fun MainScreen(navigationFlow: Flow<DeepLinkDestination>? = null) {
                         }
 
                         SearchNavHost(
-                            serverConfig = currentServer,
                             navigateToStartFlow = navigateToStartChannels.getValue(NavHostDestination.Search)
                                 .receiveAsFlow(),
                         )

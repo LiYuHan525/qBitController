@@ -8,8 +8,10 @@ import dev.bartuzen.qbitcontroller.model.JellyfinConnectionError
 import dev.bartuzen.qbitcontroller.model.JellyfinConnectionTestState
 import dev.bartuzen.qbitcontroller.model.JellyfinDuplicateCheckState
 import dev.bartuzen.qbitcontroller.model.JellyfinItemsResponse
+import dev.bartuzen.qbitcontroller.model.JellyfinLibrarySearchState
 import dev.bartuzen.qbitcontroller.model.JellyfinLoginState
 import dev.bartuzen.qbitcontroller.model.JellyfinMediaItem
+import dev.bartuzen.qbitcontroller.model.JellyfinSearchMode
 import dev.bartuzen.qbitcontroller.model.JellyfinSystemInfo
 import dev.bartuzen.qbitcontroller.model.JellyfinUserInfo
 import dev.bartuzen.qbitcontroller.utils.MediaTitleParser
@@ -80,7 +82,10 @@ class JellyfinApiService(
     suspend fun searchItems(
         serverUrl: String,
         apiKey: String,
-        searchTerm: String,
+        searchTerm: String? = null,
+        person: String? = null,
+        includePeople: Boolean = false,
+        sortByPremiereDateDesc: Boolean = false,
         limit: Int = 3,
         userId: String = "",
     ): Result<List<JellyfinMediaItem>> = withContext(Dispatchers.IO) {
@@ -90,6 +95,11 @@ class JellyfinApiService(
 
             val trimmedUserId = userId.trim()
             val trimmedToken = apiKey.trim()
+            val fieldsValue = if (includePeople) {
+                "Path,MediaSources,OriginalTitle,People"
+            } else {
+                "Path,MediaSources,OriginalTitle"
+            }
 
             suspend fun executeSearch(useLegacyUserPath: Boolean): HttpResponse = httpClient.get {
                 url {
@@ -102,10 +112,20 @@ class JellyfinApiService(
                             parameters.append("userId", trimmedUserId)
                         }
                     }
-                    parameters.append("searchTerm", searchTerm)
+                    searchTerm?.takeIf { it.isNotBlank() }?.let {
+                        parameters.append("searchTerm", it)
+                    }
+                    person?.takeIf { it.isNotBlank() }?.let {
+                        parameters.append("person", it)
+                    }
                     parameters.append("recursive", "true")
                     parameters.append("includeItemTypes", "Movie,Series,Episode,Video")
-                    parameters.append("fields", "Path,MediaSources,OriginalTitle")
+                    parameters.append("fields", fieldsValue)
+                    parameters.append("enableImages", "false")
+                    if (sortByPremiereDateDesc) {
+                        parameters.append("sortBy", "PremiereDate,SortName")
+                        parameters.append("sortOrder", "Descending")
+                    }
                     parameters.append("limit", limit.toString())
                 }
                 header("Authorization", buildAuthorizationHeader(trimmedToken))
@@ -130,6 +150,138 @@ class JellyfinApiService(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    suspend fun searchLibrary(
+        rawQuery: String,
+        mode: JellyfinSearchMode,
+    ): JellyfinLibrarySearchState {
+        val serverUrl = settingsManager.jellyfinServerUrl.value.trim()
+        val apiKey = settingsManager.jellyfinApiKey.value.trim()
+        val userId = settingsManager.jellyfinUserId.value.trim()
+        if (serverUrl.isEmpty() || apiKey.isEmpty()) {
+            return JellyfinLibrarySearchState.NotConfigured
+        }
+
+        val trimmed = rawQuery.trim()
+        if (trimmed.isEmpty()) {
+            return JellyfinLibrarySearchState.Idle
+        }
+
+        if (mode == JellyfinSearchMode.ACTOR) {
+            val result = searchItems(
+                serverUrl = serverUrl,
+                apiKey = apiKey,
+                person = trimmed,
+                includePeople = true,
+                sortByPremiereDateDesc = true,
+                limit = 50,
+                userId = userId,
+            )
+            return result.fold(
+                onSuccess = { items ->
+                    JellyfinLibrarySearchState.Results(
+                        query = trimmed,
+                        mode = mode,
+                        normalizedCode = null,
+                        items = items,
+                    )
+                },
+                onFailure = { error ->
+                    JellyfinLibrarySearchState.Error(
+                        query = trimmed,
+                        mode = mode,
+                        reason = error.message,
+                    )
+                },
+            )
+        }
+
+        val parsed = MediaTitleParser.parse(trimmed)
+        if (parsed != null && parsed.isCodeMatch) {
+            val variants = MediaTitleParser.codeSearchVariants(parsed.query)
+                .ifEmpty { listOf(parsed.query) }
+
+            val results = coroutineScope {
+                variants.map { variant ->
+                    async {
+                        searchItems(
+                            serverUrl = serverUrl,
+                            apiKey = apiKey,
+                            searchTerm = variant,
+                            includePeople = true,
+                            sortByPremiereDateDesc = true,
+                            limit = 20,
+                            userId = userId,
+                        )
+                    }
+                }.awaitAll()
+            }
+
+            val succeededLists = results.mapNotNull { it.getOrNull() }
+            if (succeededLists.isEmpty()) {
+                val firstError = results.firstNotNullOfOrNull { it.exceptionOrNull() }
+                return JellyfinLibrarySearchState.Error(
+                    query = trimmed,
+                    mode = mode,
+                    reason = firstError?.message,
+                )
+            }
+
+            val merged = succeededLists
+                .flatten()
+                .distinctBy { item -> item.id.ifBlank { item.displayPath ?: item.name } }
+
+            val exactMatches = merged.filter { item ->
+                item.searchableTexts.any { MediaTitleParser.matchesCode(parsed.query, it) }
+            }
+
+            val finalItems = (
+                if (exactMatches.isNotEmpty()) {
+                    exactMatches
+                } else {
+                    merged.filterNot { item ->
+                        item.searchableTexts.any { MediaTitleParser.isLongerCodeCollision(parsed.query, it) }
+                    }
+                }
+                )
+                .sortedByDescending { it.releaseDateText.orEmpty() }
+                .take(30)
+
+            return JellyfinLibrarySearchState.Results(
+                query = trimmed,
+                mode = mode,
+                normalizedCode = parsed.query,
+                items = finalItems,
+            )
+        }
+
+        val result = searchItems(
+            serverUrl = serverUrl,
+            apiKey = apiKey,
+            searchTerm = trimmed,
+            includePeople = true,
+            sortByPremiereDateDesc = true,
+            limit = 30,
+            userId = userId,
+        )
+        return result.fold(
+            onSuccess = { items ->
+                JellyfinLibrarySearchState.Results(
+                    query = trimmed,
+                    mode = mode,
+                    normalizedCode = null,
+                    items = items,
+                )
+            },
+            onFailure = { error ->
+                JellyfinLibrarySearchState.Error(
+                    query = trimmed,
+                    mode = mode,
+                    reason = error.message,
+                )
+            },
+        )
     }
 
     suspend fun checkDuplicates(parsedTitle: ParsedMediaTitle): JellyfinDuplicateCheckState {
@@ -170,6 +322,7 @@ class JellyfinApiService(
                         query = parsedTitle.query,
                         rawInputTitle = parsedTitle.rawTitle,
                         isCodeMatch = false,
+                        incomingCodeTags = parsedTitle.codeTags,
                         items = sortedItems,
                     )
                 }
@@ -238,6 +391,7 @@ class JellyfinApiService(
                 query = parsedTitle.query,
                 rawInputTitle = parsedTitle.rawTitle,
                 isCodeMatch = true,
+                incomingCodeTags = parsedTitle.codeTags,
                 items = finalItems,
             )
         }

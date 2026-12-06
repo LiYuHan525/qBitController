@@ -324,7 +324,6 @@ import qbitcontroller.composeapp.generated.resources.torrent_list_edit_category_
 import qbitcontroller.composeapp.generated.resources.torrent_list_empty_add
 import qbitcontroller.composeapp.generated.resources.torrent_list_empty_description
 import qbitcontroller.composeapp.generated.resources.torrent_list_empty_rss
-import qbitcontroller.composeapp.generated.resources.torrent_list_empty_search
 import qbitcontroller.composeapp.generated.resources.torrent_list_empty_title
 import qbitcontroller.composeapp.generated.resources.torrent_list_free_space
 import qbitcontroller.composeapp.generated.resources.torrent_list_no_result_description
@@ -398,7 +397,6 @@ fun TorrentListScreen(
     onNavigateToTorrent: (serverId: Int, torrentHash: String, torrentName: String) -> Unit,
     onNavigateToAddTorrent: (serverId: Int) -> Unit,
     onNavigateToRss: () -> Unit,
-    onNavigateToSearch: () -> Unit,
     onNavigateToAddEditServer: (serverId: Int?) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TorrentListViewModel = koinViewModel(),
@@ -1312,7 +1310,6 @@ fun TorrentListScreen(
                                             contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
                                             onNavigateToAddTorrent = onNavigateToAddTorrent,
                                             onNavigateToRss = onNavigateToRss,
-                                            onNavigateToSearch = onNavigateToSearch,
                                             modifier = Modifier.focusProperties {
                                                 canFocus = drawerState.isClosed
                                             },
@@ -4077,7 +4074,6 @@ private fun NoTorrentsMessage(
     contentPadding: PaddingValues,
     onNavigateToAddTorrent: (serverId: Int) -> Unit,
     onNavigateToRss: () -> Unit,
-    onNavigateToSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     EmptyListMessage(
@@ -4093,11 +4089,6 @@ private fun NoTorrentsMessage(
                     onClick = onNavigateToRss,
                 ) {
                     Text(text = stringResource(Res.string.torrent_list_empty_rss))
-                }
-                OutlinedButton(
-                    onClick = onNavigateToSearch,
-                ) {
-                    Text(text = stringResource(Res.string.torrent_list_empty_search))
                 }
                 Button(
                     onClick = { onNavigateToAddTorrent(serverId) },

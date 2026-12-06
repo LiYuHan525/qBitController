@@ -898,4 +898,20 @@
     <string name="torrent_add_jellyfin_confirm_title">Duplicate Media Detected</string>
     <string name="torrent_add_jellyfin_confirm_message">Similar media already exists in your Jellyfin library. You can still continue adding this torrent (for example, to upgrade quality):</string>
     <string name="torrent_add_jellyfin_confirm_continue">Add Anyway</string>
+
+    <string name="jellyfin_search_title">Jellyfin Search</string>
+    <string name="jellyfin_search_hint_code">Search by code or title (e.g. ABCD-123)</string>
+    <string name="jellyfin_search_hint_actor">Search by cast member name</string>
+    <string name="jellyfin_search_mode_code">Code / Title</string>
+    <string name="jellyfin_search_mode_actor">Cast</string>
+    <string name="jellyfin_search_idle_desc">Search your Jellyfin library by media code, title, or cast member (text-only, no images).</string>
+    <string name="jellyfin_search_not_configured">Please configure Jellyfin server URL and account/API key in Settings → Media Library Integration (Jellyfin) first.</string>
+    <string name="jellyfin_search_empty">No matching items found in Jellyfin for \"%1$s\".</string>
+    <string name="jellyfin_search_error">Jellyfin search failed</string>
+    <string name="jellyfin_search_result_count">%1$d item(s) found</string>
+    <string name="jellyfin_search_result_count_code">%1$d item(s) found (code: %2$s)</string>
+    <string name="jellyfin_search_actors">Cast: %1$s</string>
+    <string name="jellyfin_search_release_date">Release date: %1$s</string>
+    <string name="jellyfin_search_original_name">Original: %1$s</string>
+    <string name="jellyfin_search_copied">Copied: %1$s</string>
 </resources>
