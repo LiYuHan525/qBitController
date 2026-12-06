@@ -246,7 +246,7 @@ android {
 
             val base64StoreFile = getProperty("store", "file", "base64")
             if (base64StoreFile != null) {
-                val decodedBytes = Base64.decode(base64StoreFile)
+                val decodedBytes = Base64.decode(base64StoreFile.filterNot(Char::isWhitespace))
                 val tempFile = File.createTempFile("keystore-qbitcontroller-", ".jks")
                 tempFile.outputStream().use { it.write(decodedBytes) }
                 storeFile = tempFile
@@ -338,7 +338,7 @@ compose.desktop {
 
             targetFormats(*formats)
             packageName = "qBitController"
-            packageVersion = Versions.AppVersion
+            packageVersion = Versions.AppVersion.split(".").take(3).joinToString(".")
 
             linux {
                 iconFile.set(project.file("icon.png"))
