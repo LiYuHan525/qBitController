@@ -4,83 +4,32 @@ on:
   push:
     tags:
       - v*.*.*
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  extract-version:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.set-version.outputs.version }}
-    steps:
-      - name: Extract version
-        id: set-version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> $GITHUB_OUTPUT
-
-  build:
-    needs: extract-version
-    uses: ./.github/workflows/build.yml
-    with:
-      version: ${{ needs.extract-version.outputs.version }}
-      sign-android: true
-      disable-cache: true
-    secrets:
-      store-file-base64: ${{ secrets.QBITCONTROLLER_STORE_FILE_BASE64 }}
-      store-password: ${{ secrets.QBITCONTROLLER_STORE_PASSWORD }}
-      key-alias: ${{ secrets.QBITCONTROLLER_KEY_ALIAS }}
-      key-password: ${{ secrets.QBITCONTROLLER_KEY_PASSWORD }}
-
-  upload-release:
-    needs:
-      - extract-version
-      - build
-    runs-on: ubuntu-latest
-    outputs:
-      release-id: ${{ steps.create-release.outputs.id }}
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v5
-        with:
-          merge-multiple: true
-
-      - name: Remove Play Store version
-        run: rm qbitcontroller-${{ needs.extract-version.outputs.version }}-android-playstore.aab
-
-      - name: Extract release body from tag message
-        id: changelog
-        run: |
-          TAG_NAME=${{ github.ref_name }}
-          TAG_SHA=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-            "https://api.github.com/repos/${{ github.repository }}/git/refs/tags/$TAG_NAME" | \
-            jq -r '.object.sha')
-          
-          BODY=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-            "https://api.github.com/repos/${{ github.repository }}/git/tags/$TAG_SHA" | \
-            jq -r '.message' | tail -n +2)
-          
-          BODY_CLEAN=$(echo "$BODY" | sed '/^-----BEGIN PGP SIGNATURE-----$/,/^-----END PGP SIGNATURE-----$/d')
-          
-          {
-            echo "body<<EOF"
-            echo "$BODY_CLEAN"
-            echo "EOF"
-          } >> $GITHUB_OUTPUT
-
-      - name: Create GitHub release
-        id: create-release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: qBitController ${{ github.ref_name }}
-          body: ${{ steps.changelog.outputs.body }}
-          files: qbitcontroller-${{ needs.extract-version.outputs.version }}-*.*
-
-  build-playstore:
-    needs: extract-version
+  build-and-release-android:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Extract version
+        id: meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG_NAME="${{ github.ref_name }}"
+            VERSION="${TAG_NAME#v}"
+          else
+            VERSION="$(grep -oE 'AppVersion = "[^"]+"' buildSrc/src/main/java/dev/bartuzen/qbitcontroller/Versions.kt | cut -d'"' -f2)"
+            TAG_NAME="v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -93,71 +42,57 @@ jobs:
         with:
           cache-disabled: true
 
-      - name: Create google-services.json
-        run: echo "${{ secrets.GOOGLE_SERVICES_BASE64 }}" | base64 --decode > composeApp/google-services.json
-
-      - name: Build project
-        run: ./gradlew bundleFirebaseRelease
+      - name: Build Android APK
+        id: build_apk
         env:
-          QBITCONTROLLER_SIGN_RELEASE: true
+          HAS_KEYSTORE: ${{ secrets.QBITCONTROLLER_STORE_FILE_BASE64 != '' }}
           QBITCONTROLLER_STORE_FILE_BASE64: ${{ secrets.QBITCONTROLLER_STORE_FILE_BASE64 }}
           QBITCONTROLLER_STORE_PASSWORD: ${{ secrets.QBITCONTROLLER_STORE_PASSWORD }}
           QBITCONTROLLER_KEY_ALIAS: ${{ secrets.QBITCONTROLLER_KEY_ALIAS }}
           QBITCONTROLLER_KEY_PASSWORD: ${{ secrets.QBITCONTROLLER_KEY_PASSWORD }}
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            echo "Keystore secret detected, building signed release APK..."
+            QBITCONTROLLER_SIGN_RELEASE=true ./gradlew assembleFreeRelease
+            APK_SRC="composeApp/build/outputs/apk/free/release/composeApp-free-release.apk"
+            APK_OUT="qbitcontroller-${VERSION}-android.apk"
+          else
+            echo "No keystore secret configured, building directly installable debug APK..."
+            ./gradlew assembleFreeDebug
+            APK_SRC="composeApp/build/outputs/apk/free/debug/composeApp-free-debug.apk"
+            if [ ! -f "$APK_SRC" ]; then
+              APK_SRC="$(find composeApp/build/outputs/apk/free/debug -name '*.apk' | head -n 1)"
+            fi
+            APK_OUT="qbitcontroller-${VERSION}-android-debug.apk"
+          fi
+          mv "$APK_SRC" "$APK_OUT"
+          echo "apk_file=${APK_OUT}" >> "$GITHUB_OUTPUT"
 
-      - name: Rename & move artifact
-        run: mv composeApp/build/outputs/bundle/firebaseRelease/composeApp-firebase-release.aab "qbitcontroller-${{ needs.extract-version.outputs.version }}-android-playstore.aab"
-
-      - name: Upload artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: android-playstore
-          path: "qbitcontroller-${{ needs.extract-version.outputs.version }}-android-playstore.aab"
+          name: android-apk
+          path: "${{ steps.build_apk.outputs.apk_file }}"
 
-  upload-playstore:
-    needs:
-      - extract-version
-      - build-playstore
-      - upload-release
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Download Play Store artifact
-        uses: actions/download-artifact@v5
-        with:
-          name: android-playstore
-
-      - name: Upload to Play Store
+      - name: Extract release notes
+        id: changelog
         run: |
-          fastlane supply \
-            --aab qbitcontroller-${{ needs.extract-version.outputs.version }}-android-playstore.aab \
-            --package_name dev.bartuzen.qbitcontroller \
-            --skip_upload_metadata true \
-            --skip_upload_images true \
-            --skip_upload_screenshots true
-        env:
-          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          TAG_NAME="${{ steps.meta.outputs.tag }}"
+          BODY="$(git tag -l --format='%(contents)' "$TAG_NAME" | sed '/^-----BEGIN PGP SIGNATURE-----$/,/^-----END PGP SIGNATURE-----$/d')"
+          if [ -z "$BODY" ]; then
+            BODY="Release ${TAG_NAME}"
+          fi
+          {
+            echo "body<<EOF"
+            echo "$BODY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
-  upload-altstore:
-    needs:
-      - upload-release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          python-version: "3.x"
-
-      - name: Install requirements
-        run: pip install -r .github/update_altstore_source.requirements.txt
-
-      - name: Update AltStore source
-        run: |
-          python .github/update_altstore_source.py \
-            --altstore-repo "${{ vars.ALTSTORE_REPO }}" \
-            --release-id "${{ needs.upload-release.outputs.release-id }}"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ALTSTORE_GITHUB_TOKEN: ${{ secrets.ALTSTORE_GITHUB_TOKEN }}
+          name: qBitController ${{ steps.meta.outputs.tag }}
+          body: ${{ steps.changelog.outputs.body }}
+          files: "${{ steps.build_apk.outputs.apk_file }}"

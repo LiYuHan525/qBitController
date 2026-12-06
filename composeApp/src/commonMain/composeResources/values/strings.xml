@@ -838,4 +838,24 @@
     <string name="update_dialog_title">Update Available</string>
     <string name="update_dialog_message">qBitController %1$s is now available. You're currently using version %2$s.</string>
     <string name="update_dialog_download">Download</string>
+
+    <string name="settings_category_jellyfin">Media Library Integration (Jellyfin)</string>
+    <string name="settings_jellyfin_duplicate_check_enabled">Enable duplicate check</string>
+    <string name="settings_jellyfin_duplicate_check_enabled_desc">Check Jellyfin media library for existing media before adding a torrent</string>
+    <string name="settings_jellyfin_server_url">Jellyfin server URL</string>
+    <string name="settings_jellyfin_server_url_placeholder">http://192.168.50.250:8096</string>
+    <string name="settings_jellyfin_api_key">Jellyfin API Key</string>
+    <string name="settings_jellyfin_api_key_placeholder">X-Emby-Token</string>
+    <string name="settings_jellyfin_not_configured">Not configured</string>
+    <string name="settings_jellyfin_configured">Configured</string>
+
+    <string name="torrent_add_jellyfin_checking">Checking Jellyfin library for \"%1$s\"…</string>
+    <string name="torrent_add_jellyfin_no_duplicates">No duplicates found in Jellyfin (\"%1$s\")</string>
+    <string name="torrent_add_jellyfin_duplicates_found">Similar media already exists in Jellyfin</string>
+    <string name="torrent_add_jellyfin_search_term">Query: %1$s</string>
+    <string name="torrent_add_jellyfin_unavailable">Jellyfin duplicate check unavailable</string>
+    <string name="torrent_add_jellyfin_retry">Retry</string>
+    <string name="torrent_add_jellyfin_confirm_title">Duplicate Media Detected</string>
+    <string name="torrent_add_jellyfin_confirm_message">Similar media already exists in your Jellyfin library. You can still continue adding this torrent (for example, to upgrade quality):</string>
+    <string name="torrent_add_jellyfin_confirm_continue">Add Anyway</string>
 </resources>

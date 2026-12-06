@@ -41,6 +41,10 @@ open class SettingsManager(
     val isReverseSearchSorting = preference(settings, "isReverseSearchSort", false)
 
     val checkUpdates = preference(settings, "checkUpdates", true)
+
+    val jellyfinServerUrl = preference(settings, "jellyfin_server_url", "")
+    val jellyfinApiKey = preference(settings, "jellyfin_api_key", "")
+    val jellyfinDuplicateCheckEnabled = preference(settings, "jellyfin_duplicate_check_enabled", true)
 }
 
 enum class Theme {

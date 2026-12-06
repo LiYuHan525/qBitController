@@ -31,6 +31,7 @@ import dev.bartuzen.qbitcontroller.data.TrafficStats
 import dev.bartuzen.qbitcontroller.generated.BuildConfig
 import dev.bartuzen.qbitcontroller.preferences.ListPreference
 import dev.bartuzen.qbitcontroller.preferences.ListPreferenceType
+import dev.bartuzen.qbitcontroller.preferences.PreferenceCategory
 import dev.bartuzen.qbitcontroller.preferences.SwitchPreference
 import dev.bartuzen.qbitcontroller.preferences.TextFieldPreference
 import dev.bartuzen.qbitcontroller.utils.Platform
@@ -44,11 +45,20 @@ import org.koin.compose.viewmodel.koinViewModel
 import qbitcontroller.composeapp.generated.resources.Res
 import qbitcontroller.composeapp.generated.resources.error_invalid_interval_optional
 import qbitcontroller.composeapp.generated.resources.settings_category_general
+import qbitcontroller.composeapp.generated.resources.settings_category_jellyfin
 import qbitcontroller.composeapp.generated.resources.settings_check_updates
 import qbitcontroller.composeapp.generated.resources.settings_disabled
 import qbitcontroller.composeapp.generated.resources.settings_enable_torrent_swipe_actions
 import qbitcontroller.composeapp.generated.resources.settings_hide_server_urls
 import qbitcontroller.composeapp.generated.resources.settings_hide_server_urls_desc
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_api_key
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_api_key_placeholder
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_configured
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_duplicate_check_enabled
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_duplicate_check_enabled_desc
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_not_configured
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_server_url
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_server_url_placeholder
 import qbitcontroller.composeapp.generated.resources.settings_notification_check_interval
 import qbitcontroller.composeapp.generated.resources.settings_notification_check_interval_description
 import qbitcontroller.composeapp.generated.resources.settings_remember_last_selected_server
@@ -237,6 +247,86 @@ fun GeneralSettingsScreen(
 
             item {
                 DefaultMagnetHandlerPreference()
+            }
+
+            item {
+                PreferenceCategory(
+                    title = { Text(text = stringResource(Res.string.settings_category_jellyfin)) },
+                )
+            }
+
+            item {
+                val duplicateCheckEnabled by viewModel.jellyfinDuplicateCheckEnabled.flow.collectAsStateWithLifecycle()
+                SwitchPreference(
+                    value = duplicateCheckEnabled,
+                    onValueChange = { viewModel.jellyfinDuplicateCheckEnabled.value = it },
+                    title = { Text(text = stringResource(Res.string.settings_jellyfin_duplicate_check_enabled)) },
+                    summary = {
+                        Text(text = stringResource(Res.string.settings_jellyfin_duplicate_check_enabled_desc))
+                    },
+                )
+            }
+
+            item {
+                val jellyfinServerUrl by viewModel.jellyfinServerUrl.flow.collectAsStateWithLifecycle()
+                TextFieldPreference(
+                    value = jellyfinServerUrl,
+                    onValueChange = { viewModel.jellyfinServerUrl.value = it },
+                    textToValue = { it.trim() },
+                    title = { Text(text = stringResource(Res.string.settings_jellyfin_server_url)) },
+                    summary = {
+                        Text(
+                            text = jellyfinServerUrl.ifBlank {
+                                stringResource(Res.string.settings_jellyfin_not_configured)
+                            },
+                        )
+                    },
+                    textField = { value, onValueChange, onOk ->
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            placeholder = {
+                                Text(text = stringResource(Res.string.settings_jellyfin_server_url_placeholder))
+                            },
+                            keyboardActions = KeyboardActions { onOk() },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                )
+            }
+
+            item {
+                val jellyfinApiKey by viewModel.jellyfinApiKey.flow.collectAsStateWithLifecycle()
+                TextFieldPreference(
+                    value = jellyfinApiKey,
+                    onValueChange = { viewModel.jellyfinApiKey.value = it },
+                    textToValue = { it.trim() },
+                    title = { Text(text = stringResource(Res.string.settings_jellyfin_api_key)) },
+                    summary = {
+                        Text(
+                            text = if (jellyfinApiKey.isBlank()) {
+                                stringResource(Res.string.settings_jellyfin_not_configured)
+                            } else {
+                                stringResource(Res.string.settings_jellyfin_configured)
+                            },
+                        )
+                    },
+                    textField = { value, onValueChange, onOk ->
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            placeholder = {
+                                Text(text = stringResource(Res.string.settings_jellyfin_api_key_placeholder))
+                            },
+                            keyboardActions = KeyboardActions { onOk() },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                )
             }
         }
     }

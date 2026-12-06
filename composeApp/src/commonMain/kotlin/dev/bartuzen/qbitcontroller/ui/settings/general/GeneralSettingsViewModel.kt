@@ -12,4 +12,8 @@ class GeneralSettingsViewModel(
     var areTorrentSwipeActionsEnabled = settingsManager.areTorrentSwipeActionsEnabled
     var trafficStatsInList = settingsManager.trafficStatsInList
     val checkUpdates = settingsManager.checkUpdates
+
+    val jellyfinServerUrl = settingsManager.jellyfinServerUrl
+    val jellyfinApiKey = settingsManager.jellyfinApiKey
+    val jellyfinDuplicateCheckEnabled = settingsManager.jellyfinDuplicateCheckEnabled
 }

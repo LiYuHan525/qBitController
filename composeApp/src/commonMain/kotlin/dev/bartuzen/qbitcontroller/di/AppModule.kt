@@ -20,6 +20,7 @@ import dev.bartuzen.qbitcontroller.data.repositories.torrent.TorrentPeersReposit
 import dev.bartuzen.qbitcontroller.data.repositories.torrent.TorrentTrackersRepository
 import dev.bartuzen.qbitcontroller.data.repositories.torrent.TorrentWebSeedsRepository
 import dev.bartuzen.qbitcontroller.network.ImageLoaderProvider
+import dev.bartuzen.qbitcontroller.network.JellyfinApiService
 import dev.bartuzen.qbitcontroller.network.RequestManager
 import dev.bartuzen.qbitcontroller.network.UpdateChecker
 import dev.bartuzen.qbitcontroller.ui.addtorrent.AddTorrentViewModel
@@ -59,6 +60,7 @@ val appModule = module {
     single { ConfigMigrator(get(named("settings")), get(named("servers"))) }
     singleOf(::ImageLoaderProvider)
     singleOf(::UpdateChecker)
+    singleOf(::JellyfinApiService)
 
     singleOf(::TorrentListRepository)
 
@@ -89,7 +91,9 @@ val appModule = module {
     viewModel { (serverId: Int, hash: String) -> TorrentPeersViewModel(serverId, hash, get(), get(), get()) }
     viewModel { (serverId: Int, hash: String) -> TorrentWebSeedsViewModel(serverId, hash, get(), get()) }
 
-    viewModel { (initialServerId: Int?) -> AddTorrentViewModel(initialServerId, get(), get(), get(), get()) }
+    viewModel { (initialServerId: Int?) ->
+        AddTorrentViewModel(initialServerId, get(), get(), get(), get(), get(), get())
+    }
 
     viewModel { (serverId: Int) -> RssFeedsViewModel(serverId, get()) }
     viewModel { (serverId: Int, feedPath: List<String>, uid: String?) ->

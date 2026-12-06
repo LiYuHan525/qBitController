@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -41,11 +42,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Error
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -58,6 +68,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +88,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -85,14 +98,18 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bartuzen.qbitcontroller.model.JellyfinDuplicateCheckState
+import dev.bartuzen.qbitcontroller.model.JellyfinMediaItem
 import dev.bartuzen.qbitcontroller.ui.components.ActionMenuItem
 import dev.bartuzen.qbitcontroller.ui.components.AppBarActions
 import dev.bartuzen.qbitcontroller.ui.components.CategoryChip
 import dev.bartuzen.qbitcontroller.ui.components.CheckboxWithLabel
+import dev.bartuzen.qbitcontroller.ui.components.Dialog
 import dev.bartuzen.qbitcontroller.ui.components.DropdownMenuItem
 import dev.bartuzen.qbitcontroller.ui.components.PullToRefreshBox
 import dev.bartuzen.qbitcontroller.ui.components.SwipeableSnackbarHost
 import dev.bartuzen.qbitcontroller.ui.components.TagChip
+import dev.bartuzen.qbitcontroller.ui.theme.LocalCustomColors
 import dev.bartuzen.qbitcontroller.utils.EventEffect
 import dev.bartuzen.qbitcontroller.utils.PersistentLaunchedEffect
 import dev.bartuzen.qbitcontroller.utils.PlatformFileSerializer
@@ -117,6 +134,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import qbitcontroller.composeapp.generated.resources.Res
+import qbitcontroller.composeapp.generated.resources.dialog_cancel
 import qbitcontroller.composeapp.generated.resources.error_unknown
 import qbitcontroller.composeapp.generated.resources.speed_kibibytes_per_second
 import qbitcontroller.composeapp.generated.resources.speed_mebibytes_per_second
@@ -135,6 +153,15 @@ import qbitcontroller.composeapp.generated.resources.torrent_add_error
 import qbitcontroller.composeapp.generated.resources.torrent_add_file_not_found
 import qbitcontroller.composeapp.generated.resources.torrent_add_files_selected
 import qbitcontroller.composeapp.generated.resources.torrent_add_invalid_file
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_checking
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_confirm_continue
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_confirm_message
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_confirm_title
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_duplicates_found
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_no_duplicates
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_retry
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_search_term
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_unavailable
 import qbitcontroller.composeapp.generated.resources.torrent_add_link_cannot_be_empty
 import qbitcontroller.composeapp.generated.resources.torrent_add_link_hint
 import qbitcontroller.composeapp.generated.resources.torrent_add_name
@@ -224,6 +251,9 @@ fun AddTorrentScreen(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val serverData by viewModel.serverData.collectAsStateWithLifecycle()
+    val jellyfinDuplicateState by viewModel.jellyfinDuplicateState.collectAsStateWithLifecycle()
+
+    var showDuplicateConfirmDialog by rememberSaveable { mutableStateOf(false) }
 
     EventEffect(viewModel.eventFlow) { event ->
         when (event) {
@@ -275,6 +305,15 @@ fun AddTorrentScreen(
         }
     }
 
+    LaunchedEffect(isUrlMode, torrentLinkText.text, torrentFiles, torrentName.text) {
+        viewModel.checkJellyfinDuplicate(
+            isUrlMode = isUrlMode,
+            torrentLinksText = torrentLinkText.text,
+            torrentFiles = torrentFiles,
+            customTorrentName = torrentName.text,
+        )
+    }
+
     PersistentLaunchedEffect(serverId) {
         savePath = TextFieldValue()
     }
@@ -312,7 +351,7 @@ fun AddTorrentScreen(
         }
     }
 
-    fun tryAddTorrent() {
+    fun tryAddTorrent(ignoreDuplicateWarning: Boolean = false) {
         val currentServerId = serverId ?: return
         var isValid = true
 
@@ -347,6 +386,11 @@ fun AddTorrentScreen(
         }
 
         if (!isValid) {
+            return
+        }
+
+        if (!ignoreDuplicateWarning && jellyfinDuplicateState is JellyfinDuplicateCheckState.DuplicatesFound) {
+            showDuplicateConfirmDialog = true
             return
         }
 
@@ -397,6 +441,53 @@ fun AddTorrentScreen(
             isSequentialDownloadEnabled = sequentialDownload,
             isFirstLastPiecePrioritized = prioritizeFirstLastPiece,
         )
+    }
+
+    if (showDuplicateConfirmDialog) {
+        val duplicateState = jellyfinDuplicateState as? JellyfinDuplicateCheckState.DuplicatesFound
+        if (duplicateState != null) {
+            Dialog(
+                onDismissRequest = { showDuplicateConfirmDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                },
+                title = {
+                    Text(text = stringResource(Res.string.torrent_add_jellyfin_confirm_title))
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(text = stringResource(Res.string.torrent_add_jellyfin_confirm_message))
+                        duplicateState.items.forEachIndexed { index, item ->
+                            if (index > 0) {
+                                HorizontalDivider()
+                            }
+                            JellyfinMatchedItemRow(item = item)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDuplicateConfirmDialog = false }) {
+                        Text(text = stringResource(Res.string.dialog_cancel))
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDuplicateConfirmDialog = false
+                            tryAddTorrent(ignoreDuplicateWarning = true)
+                        },
+                    ) {
+                        Text(text = stringResource(Res.string.torrent_add_jellyfin_confirm_continue))
+                    }
+                },
+            )
+        } else {
+            showDuplicateConfirmDialog = false
+        }
     }
 
     val scrollState = rememberScrollState()
@@ -629,6 +720,20 @@ fun AddTorrentScreen(
                         }
                     }
                 }
+
+                JellyfinDuplicateCheckCard(
+                    state = jellyfinDuplicateState,
+                    onRetry = {
+                        viewModel.checkJellyfinDuplicate(
+                            isUrlMode = isUrlMode,
+                            torrentLinksText = torrentLinkText.text,
+                            torrentFiles = torrentFiles,
+                            customTorrentName = torrentName.text,
+                            forceRefresh = true,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
                 Text(text = stringResource(Res.string.torrent_add_category))
 
@@ -1224,6 +1329,228 @@ fun AddTorrentScreen(
                         .align(Alignment.TopCenter),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun JellyfinDuplicateCheckCard(
+    state: JellyfinDuplicateCheckState,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isVisible = state !is JellyfinDuplicateCheckState.Disabled && state !is JellyfinDuplicateCheckState.Idle
+    AnimatedVisibility(
+        visible = isVisible,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+        modifier = modifier,
+    ) {
+        AnimatedContent(
+            targetState = state,
+            label = "JellyfinDuplicateCheckCard",
+        ) { currentState ->
+            when (currentState) {
+                is JellyfinDuplicateCheckState.Checking -> {
+                    OutlinedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = stringResource(Res.string.torrent_add_jellyfin_checking, currentState.query),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                is JellyfinDuplicateCheckState.NoDuplicates -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                        border = BorderStroke(1.dp, LocalCustomColors.current.seederColor.copy(alpha = 0.35f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = LocalCustomColors.current.seederColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(
+                                    Res.string.torrent_add_jellyfin_no_duplicates,
+                                    currentState.query,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                is JellyfinDuplicateCheckState.DuplicatesFound -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(Res.string.torrent_add_jellyfin_duplicates_found),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            Res.string.torrent_add_jellyfin_search_term,
+                                            currentState.query,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                                    )
+                                }
+                            }
+
+                            currentState.items.forEachIndexed { index, item ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.2f),
+                                    )
+                                }
+                                JellyfinMatchedItemRow(
+                                    item = item,
+                                    secondaryTextColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                                )
+                            }
+                        }
+                    }
+                }
+                is JellyfinDuplicateCheckState.Unavailable -> {
+                    OutlinedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(Res.string.torrent_add_jellyfin_unavailable),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = onRetry) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = stringResource(Res.string.torrent_add_jellyfin_retry),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                JellyfinDuplicateCheckState.Disabled, JellyfinDuplicateCheckState.Idle -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun JellyfinMatchedItemRow(
+    item: JellyfinMediaItem,
+    modifier: Modifier = Modifier,
+    secondaryTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        val titleWithYear = buildString {
+            append(item.displayTitle)
+            item.productionYear?.let { year ->
+                append(" (")
+                append(year)
+                append(")")
+            }
+        }
+        Text(
+            text = titleWithYear,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        item.formatSummary?.let { summary ->
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.labelMedium,
+                color = secondaryTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        item.displayPath?.let { path ->
+            Text(
+                text = path,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = secondaryTextColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

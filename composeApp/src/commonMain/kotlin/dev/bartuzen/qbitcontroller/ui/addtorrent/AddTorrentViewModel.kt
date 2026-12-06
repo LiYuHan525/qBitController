@@ -4,16 +4,23 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.bartuzen.qbitcontroller.data.ServerManager
+import dev.bartuzen.qbitcontroller.data.SettingsManager
 import dev.bartuzen.qbitcontroller.data.repositories.AddTorrentRepository
 import dev.bartuzen.qbitcontroller.model.Category
+import dev.bartuzen.qbitcontroller.model.JellyfinDuplicateCheckState
 import dev.bartuzen.qbitcontroller.model.QBittorrentVersion
+import dev.bartuzen.qbitcontroller.network.JellyfinApiService
 import dev.bartuzen.qbitcontroller.network.RequestManager
 import dev.bartuzen.qbitcontroller.network.RequestResult
+import dev.bartuzen.qbitcontroller.utils.MediaTitleParser
+import dev.bartuzen.qbitcontroller.utils.ParsedMediaTitle
 import dev.bartuzen.qbitcontroller.utils.getSerializableStateFlow
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readBytes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -28,6 +35,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.io.files.FileNotFoundException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -40,6 +48,8 @@ class AddTorrentViewModel(
     private val repository: AddTorrentRepository,
     private val serverManager: ServerManager,
     private val requestManager: RequestManager,
+    private val settingsManager: SettingsManager,
+    private val jellyfinApiService: JellyfinApiService,
 ) : ViewModel() {
     private val eventChannel = Channel<Event>()
     val eventFlow = eventChannel.receiveAsFlow()
@@ -58,6 +68,9 @@ class AddTorrentViewModel(
     private val _isAdding = MutableStateFlow(false)
     val isAdding = _isAdding.asStateFlow()
 
+    private val _jellyfinDuplicateState = MutableStateFlow<JellyfinDuplicateCheckState>(JellyfinDuplicateCheckState.Idle)
+    val jellyfinDuplicateState = _jellyfinDuplicateState.asStateFlow()
+
     private val savePath = MutableStateFlow<String?>("")
 
     private val directoryInfo = MutableStateFlow<DirectoryInfo?>(null)
@@ -68,6 +81,8 @@ class AddTorrentViewModel(
 
     private var loadCategoryTagJob: Job? = null
     private var searchDirectoriesJob: Job? = null
+    private var jellyfinCheckJob: Job? = null
+    private var lastCheckedQueryKey: String? = null
 
     init {
         viewModelScope.launch {
@@ -332,6 +347,91 @@ class AddTorrentViewModel(
 
     fun setSavePath(path: String) {
         savePath.value = path
+    }
+
+    fun checkJellyfinDuplicate(
+        isUrlMode: Boolean,
+        torrentLinksText: String,
+        torrentFiles: List<PlatformFile>,
+        customTorrentName: String,
+        forceRefresh: Boolean = false,
+    ) {
+        jellyfinCheckJob?.cancel()
+
+        val enabled = settingsManager.jellyfinDuplicateCheckEnabled.value
+        val serverUrl = settingsManager.jellyfinServerUrl.value.trim()
+        val apiKey = settingsManager.jellyfinApiKey.value.trim()
+        if (!enabled || serverUrl.isEmpty() || apiKey.isEmpty()) {
+            lastCheckedQueryKey = null
+            _jellyfinDuplicateState.value = JellyfinDuplicateCheckState.Disabled
+            return
+        }
+
+        val shouldDebounce = !forceRefresh && lastCheckedQueryKey != null
+        jellyfinCheckJob = viewModelScope.launch {
+            if (shouldDebounce) {
+                delay(400.milliseconds)
+            }
+
+            val parsedTitle = withContext(Dispatchers.IO) {
+                extractParsedMediaTitle(
+                    isUrlMode = isUrlMode,
+                    torrentLinksText = torrentLinksText,
+                    torrentFiles = torrentFiles,
+                    customTorrentName = customTorrentName,
+                )
+            }
+
+            if (parsedTitle == null) {
+                lastCheckedQueryKey = null
+                _jellyfinDuplicateState.value = JellyfinDuplicateCheckState.Idle
+                return@launch
+            }
+
+            val queryKey = "$serverUrl|$apiKey|${parsedTitle.query}|${parsedTitle.year}"
+            if (!forceRefresh &&
+                queryKey == lastCheckedQueryKey &&
+                _jellyfinDuplicateState.value !is JellyfinDuplicateCheckState.Unavailable
+            ) {
+                return@launch
+            }
+
+            _jellyfinDuplicateState.value = JellyfinDuplicateCheckState.Checking(parsedTitle.query)
+            val resultState = jellyfinApiService.checkDuplicates(parsedTitle)
+            lastCheckedQueryKey = queryKey
+            _jellyfinDuplicateState.value = resultState
+        }
+    }
+
+    private suspend fun extractParsedMediaTitle(
+        isUrlMode: Boolean,
+        torrentLinksText: String,
+        torrentFiles: List<PlatformFile>,
+        customTorrentName: String,
+    ): ParsedMediaTitle? {
+        val fromSource = if (isUrlMode) {
+            torrentLinksText
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .firstNotNullOfOrNull { MediaTitleParser.parseFromLink(it) }
+        } else {
+            torrentFiles.firstNotNullOfOrNull { file ->
+                val fromTorrentMeta = runCatching {
+                    MediaTitleParser.extractTitleFromTorrentBytes(file.readBytes())
+                }.getOrNull()?.let { MediaTitleParser.parse(it) }
+
+                fromTorrentMeta ?: MediaTitleParser.parseFromFileName(file.name)
+            }
+        }
+
+        if (fromSource != null) {
+            return fromSource
+        }
+
+        return customTorrentName.trim().takeIf { it.isNotEmpty() }?.let {
+            MediaTitleParser.parse(it)
+        }
     }
 
     sealed class Event {

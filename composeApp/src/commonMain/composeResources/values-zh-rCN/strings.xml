@@ -689,4 +689,22 @@
     <string name="settings_traffic_stats_in_list_complete">总计（会话）</string>
     <string name="settings_server_delete_confirm">确定要删除此服务器吗？</string>
     <string name="settings_remember_last_selected_server">记住上次选择的服务器</string>
+    <string name="settings_category_jellyfin">媒体库联动 (Jellyfin)</string>
+    <string name="settings_jellyfin_duplicate_check_enabled">添加前查重</string>
+    <string name="settings_jellyfin_duplicate_check_enabled_desc">添加种子前自动检索 Jellyfin 媒体库中是否已有相似资源</string>
+    <string name="settings_jellyfin_server_url">Jellyfin 地址</string>
+    <string name="settings_jellyfin_server_url_placeholder">http://192.168.50.250:8096</string>
+    <string name="settings_jellyfin_api_key">Jellyfin API Token</string>
+    <string name="settings_jellyfin_api_key_placeholder">X-Emby-Token</string>
+    <string name="settings_jellyfin_not_configured">未配置</string>
+    <string name="settings_jellyfin_configured">已配置</string>
+    <string name="torrent_add_jellyfin_checking">正在检索 Jellyfin 媒体库：“%1$s”…</string>
+    <string name="torrent_add_jellyfin_no_duplicates">Jellyfin 媒体库未发现重复资源（%1$s）</string>
+    <string name="torrent_add_jellyfin_duplicates_found">Jellyfin 媒体库中已存在相似资源</string>
+    <string name="torrent_add_jellyfin_search_term">检索词：%1$s</string>
+    <string name="torrent_add_jellyfin_unavailable">查重服务不可用</string>
+    <string name="torrent_add_jellyfin_retry">重试</string>
+    <string name="torrent_add_jellyfin_confirm_title">发现媒体库重复资源</string>
+    <string name="torrent_add_jellyfin_confirm_message">Jellyfin 媒体库中已存在以下相似影片。若需画质升级或洗版，仍可继续提交下载：</string>
+    <string name="torrent_add_jellyfin_confirm_continue">仍要添加</string>
 </resources>
