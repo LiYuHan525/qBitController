@@ -66,11 +66,16 @@ class JellyfinApiService(
         }
     }
 
-    private val authorizationHeader: String
-        get() = "MediaBrowser Client=\"qBitController\", " +
-            "Device=\"qBitController\", " +
-            "DeviceId=\"qbitcontroller-app\", " +
-            "Version=\"${BuildConfig.Version}\""
+    private fun buildAuthorizationHeader(token: String? = null): String = buildString {
+        append("MediaBrowser Client=\"qBitController\", ")
+        append("Device=\"qBitController\", ")
+        append("DeviceId=\"qbitcontroller-app\", ")
+        append("Version=\"${BuildConfig.Version}\"")
+        val trimmedToken = token?.trim()
+        if (!trimmedToken.isNullOrEmpty()) {
+            append(", Token=\"$trimmedToken\"")
+        }
+    }
 
     suspend fun searchItems(
         serverUrl: String,
@@ -103,7 +108,7 @@ class JellyfinApiService(
                     parameters.append("fields", "Path,MediaSources,OriginalTitle")
                     parameters.append("limit", limit.toString())
                 }
-                header("Authorization", authorizationHeader)
+                header("Authorization", buildAuthorizationHeader(trimmedToken))
                 header("X-Emby-Token", trimmedToken)
             }
 
@@ -265,7 +270,7 @@ class JellyfinApiService(
                             takeFrom(normalizedUrl)
                             appendEncodedPathSegments("Users", "AuthenticateByName")
                         }
-                        header("Authorization", authorizationHeader)
+                        header("Authorization", buildAuthorizationHeader())
                         contentType(ContentType.Application.Json)
                         setBody(JellyfinAuthRequest(username = trimmedUsername, pw = password))
                     }
@@ -360,7 +365,7 @@ class JellyfinApiService(
                             takeFrom(normalizedUrl)
                             appendEncodedPathSegments("System", "Info")
                         }
-                        header("Authorization", authorizationHeader)
+                        header("Authorization", buildAuthorizationHeader(trimmedKey))
                         header("X-Emby-Token", trimmedKey)
                     }
                 } catch (_: HttpRequestTimeoutException) {
@@ -403,7 +408,7 @@ class JellyfinApiService(
                     takeFrom(normalizedUrl)
                     appendEncodedPathSegments("Users", "Me")
                 }
-                header("Authorization", authorizationHeader)
+                header("Authorization", buildAuthorizationHeader(token))
                 header("X-Emby-Token", token)
             }
         } catch (_: HttpRequestTimeoutException) {
@@ -421,7 +426,7 @@ class JellyfinApiService(
                     takeFrom(normalizedUrl)
                     appendEncodedPathSegments("System", "Info")
                 }
-                header("Authorization", authorizationHeader)
+                header("Authorization", buildAuthorizationHeader(token))
                 header("X-Emby-Token", token)
             }
             if (!adminResponse.status.isSuccess()) {
