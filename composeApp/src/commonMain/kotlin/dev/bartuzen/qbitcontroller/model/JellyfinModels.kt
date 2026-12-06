@@ -145,3 +145,56 @@ sealed interface JellyfinDuplicateCheckState {
         val reason: String? = null,
     ) : JellyfinDuplicateCheckState
 }
+
+@Serializable
+data class JellyfinSystemInfo(
+    @SerialName("ServerName")
+    val serverName: String? = null,
+    @SerialName("Version")
+    val version: String? = null,
+)
+
+sealed interface JellyfinConnectionTestState {
+    data object Idle : JellyfinConnectionTestState
+
+    data object Testing : JellyfinConnectionTestState
+
+    data class Success(
+        val serverName: String?,
+        val version: String?,
+    ) : JellyfinConnectionTestState
+
+    data class Failure(
+        val error: JellyfinConnectionError,
+    ) : JellyfinConnectionTestState
+}
+
+sealed interface JellyfinConnectionError {
+    data object EmptyServerUrl : JellyfinConnectionError
+
+    data object EmptyApiKey : JellyfinConnectionError
+
+    data object InvalidUrl : JellyfinConnectionError
+
+    data object InvalidApiKey : JellyfinConnectionError
+
+    data object Forbidden : JellyfinConnectionError
+
+    data object EndpointNotFound : JellyfinConnectionError
+
+    data class HttpError(val code: Int) : JellyfinConnectionError
+
+    data object CannotConnect : JellyfinConnectionError
+
+    data object UnknownHost : JellyfinConnectionError
+
+    data object Timeout : JellyfinConnectionError
+
+    data object NoInternet : JellyfinConnectionError
+
+    data class SslError(val detail: String?) : JellyfinConnectionError
+
+    data class UnexpectedResponse(val detail: String?) : JellyfinConnectionError
+
+    data class Unknown(val detail: String) : JellyfinConnectionError
+}

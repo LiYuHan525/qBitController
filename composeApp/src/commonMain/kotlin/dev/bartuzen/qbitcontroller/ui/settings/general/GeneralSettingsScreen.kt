@@ -1,18 +1,35 @@
 package dev.bartuzen.qbitcontroller.ui.settings.general
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,18 +39,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bartuzen.qbitcontroller.data.TrafficStats
 import dev.bartuzen.qbitcontroller.generated.BuildConfig
+import dev.bartuzen.qbitcontroller.model.JellyfinConnectionError
+import dev.bartuzen.qbitcontroller.model.JellyfinConnectionTestState
 import dev.bartuzen.qbitcontroller.preferences.ListPreference
 import dev.bartuzen.qbitcontroller.preferences.ListPreferenceType
+import dev.bartuzen.qbitcontroller.preferences.LocalPreferenceTheme
+import dev.bartuzen.qbitcontroller.preferences.Preference
 import dev.bartuzen.qbitcontroller.preferences.PreferenceCategory
 import dev.bartuzen.qbitcontroller.preferences.SwitchPreference
 import dev.bartuzen.qbitcontroller.preferences.TextFieldPreference
+import dev.bartuzen.qbitcontroller.ui.theme.LocalCustomColors
 import dev.bartuzen.qbitcontroller.utils.Platform
 import dev.bartuzen.qbitcontroller.utils.areNotificationsEnabled
 import dev.bartuzen.qbitcontroller.utils.currentPlatform
@@ -59,6 +84,27 @@ import qbitcontroller.composeapp.generated.resources.settings_jellyfin_duplicate
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_not_configured
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_server_url
 import qbitcontroller.composeapp.generated.resources.settings_jellyfin_server_url_placeholder
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_connection
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_connection_desc
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_cannot_connect
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_empty_api_key
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_empty_url
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_forbidden
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_http
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_invalid_api_key
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_invalid_url
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_no_internet
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_not_found
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_ssl
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_timeout
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_unexpected_response
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_unknown
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_error_unknown_host
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_failed
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_failed_title
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_success
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_success_with_info
+import qbitcontroller.composeapp.generated.resources.settings_jellyfin_test_testing
 import qbitcontroller.composeapp.generated.resources.settings_notification_check_interval
 import qbitcontroller.composeapp.generated.resources.settings_notification_check_interval_description
 import qbitcontroller.composeapp.generated.resources.settings_remember_last_selected_server
@@ -271,7 +317,10 @@ fun GeneralSettingsScreen(
                 val jellyfinServerUrl by viewModel.jellyfinServerUrl.flow.collectAsStateWithLifecycle()
                 TextFieldPreference(
                     value = jellyfinServerUrl,
-                    onValueChange = { viewModel.jellyfinServerUrl.value = it },
+                    onValueChange = {
+                        viewModel.jellyfinServerUrl.value = it
+                        viewModel.resetJellyfinConnectionTest()
+                    },
                     textToValue = { it.trim() },
                     title = { Text(text = stringResource(Res.string.settings_jellyfin_server_url)) },
                     summary = {
@@ -301,7 +350,10 @@ fun GeneralSettingsScreen(
                 val jellyfinApiKey by viewModel.jellyfinApiKey.flow.collectAsStateWithLifecycle()
                 TextFieldPreference(
                     value = jellyfinApiKey,
-                    onValueChange = { viewModel.jellyfinApiKey.value = it },
+                    onValueChange = {
+                        viewModel.jellyfinApiKey.value = it
+                        viewModel.resetJellyfinConnectionTest()
+                    },
                     textToValue = { it.trim() },
                     title = { Text(text = stringResource(Res.string.settings_jellyfin_api_key)) },
                     summary = {
@@ -328,8 +380,202 @@ fun GeneralSettingsScreen(
                     },
                 )
             }
+
+            item {
+                val connectionTestState by viewModel.jellyfinConnectionTestState.collectAsStateWithLifecycle()
+                val preferenceTheme = LocalPreferenceTheme.current
+                val isTesting = connectionTestState is JellyfinConnectionTestState.Testing
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Preference(
+                        title = { Text(text = stringResource(Res.string.settings_jellyfin_test_connection)) },
+                        summary = {
+                            val summaryText = when (val state = connectionTestState) {
+                                JellyfinConnectionTestState.Idle ->
+                                    stringResource(Res.string.settings_jellyfin_test_connection_desc)
+                                JellyfinConnectionTestState.Testing ->
+                                    stringResource(Res.string.settings_jellyfin_test_testing)
+                                is JellyfinConnectionTestState.Success ->
+                                    formatJellyfinSuccessText(state)
+                                is JellyfinConnectionTestState.Failure ->
+                                    stringResource(Res.string.settings_jellyfin_test_failed)
+                            }
+                            val summaryColor = when (connectionTestState) {
+                                is JellyfinConnectionTestState.Success -> LocalCustomColors.current.seederColor
+                                is JellyfinConnectionTestState.Failure -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Text(
+                                text = summaryText,
+                                color = summaryColor,
+                            )
+                        },
+                        widgetContainer = {
+                            when (connectionTestState) {
+                                JellyfinConnectionTestState.Testing -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier
+                                            .padding(end = preferenceTheme.horizontalSpacing)
+                                            .size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                                is JellyfinConnectionTestState.Success -> {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = LocalCustomColors.current.seederColor,
+                                        modifier = Modifier.padding(end = preferenceTheme.horizontalSpacing),
+                                    )
+                                }
+                                is JellyfinConnectionTestState.Failure -> {
+                                    Icon(
+                                        imageVector = Icons.Filled.Error,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(end = preferenceTheme.horizontalSpacing),
+                                    )
+                                }
+                                JellyfinConnectionTestState.Idle -> Unit
+                            }
+                        },
+                        enabled = !isTesting,
+                        onClick = { viewModel.testJellyfinConnection() },
+                    )
+
+                    AnimatedVisibility(
+                        visible = connectionTestState is JellyfinConnectionTestState.Success ||
+                            connectionTestState is JellyfinConnectionTestState.Failure,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        when (val state = connectionTestState) {
+                            is JellyfinConnectionTestState.Success -> {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        LocalCustomColors.current.seederColor.copy(alpha = 0.4f),
+                                    ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            tint = LocalCustomColors.current.seederColor,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = formatJellyfinSuccessText(state),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                            is JellyfinConnectionTestState.Failure -> {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Error,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier
+                                                .padding(top = 2.dp)
+                                                .size(18.dp),
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = stringResource(Res.string.settings_jellyfin_test_failed_title),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = formatJellyfinErrorReason(state.error),
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            JellyfinConnectionTestState.Idle, JellyfinConnectionTestState.Testing -> Unit
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun formatJellyfinSuccessText(state: JellyfinConnectionTestState.Success): String {
+    val info = listOfNotNull(
+        state.serverName,
+        state.version?.let { "v$it" },
+    ).joinToString(" ")
+    return if (info.isNotEmpty()) {
+        stringResource(Res.string.settings_jellyfin_test_success_with_info, info)
+    } else {
+        stringResource(Res.string.settings_jellyfin_test_success)
+    }
+}
+
+@Composable
+private fun formatJellyfinErrorReason(error: JellyfinConnectionError): String = when (error) {
+    JellyfinConnectionError.EmptyServerUrl ->
+        stringResource(Res.string.settings_jellyfin_test_error_empty_url)
+    JellyfinConnectionError.EmptyApiKey ->
+        stringResource(Res.string.settings_jellyfin_test_error_empty_api_key)
+    JellyfinConnectionError.InvalidUrl ->
+        stringResource(Res.string.settings_jellyfin_test_error_invalid_url)
+    JellyfinConnectionError.InvalidApiKey ->
+        stringResource(Res.string.settings_jellyfin_test_error_invalid_api_key)
+    JellyfinConnectionError.Forbidden ->
+        stringResource(Res.string.settings_jellyfin_test_error_forbidden)
+    JellyfinConnectionError.EndpointNotFound ->
+        stringResource(Res.string.settings_jellyfin_test_error_not_found)
+    is JellyfinConnectionError.HttpError ->
+        stringResource(Res.string.settings_jellyfin_test_error_http, error.code)
+    JellyfinConnectionError.CannotConnect ->
+        stringResource(Res.string.settings_jellyfin_test_error_cannot_connect)
+    JellyfinConnectionError.UnknownHost ->
+        stringResource(Res.string.settings_jellyfin_test_error_unknown_host)
+    JellyfinConnectionError.Timeout ->
+        stringResource(Res.string.settings_jellyfin_test_error_timeout)
+    JellyfinConnectionError.NoInternet ->
+        stringResource(Res.string.settings_jellyfin_test_error_no_internet)
+    is JellyfinConnectionError.SslError ->
+        stringResource(Res.string.settings_jellyfin_test_error_ssl, error.detail.orEmpty())
+    is JellyfinConnectionError.UnexpectedResponse ->
+        stringResource(Res.string.settings_jellyfin_test_error_unexpected_response)
+    is JellyfinConnectionError.Unknown ->
+        stringResource(Res.string.settings_jellyfin_test_error_unknown, error.detail)
 }
 
 @Composable

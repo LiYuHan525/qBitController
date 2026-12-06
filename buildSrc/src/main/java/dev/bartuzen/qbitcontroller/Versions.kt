@@ -3,8 +3,8 @@ package dev.bartuzen.qbitcontroller
 import org.gradle.api.JavaVersion as GradleJavaVersion
 
 object Versions {
-    const val AppVersion = "2.3.1"
-    const val AppVersionCode = 31
+    const val AppVersion = "2.3.2"
+    const val AppVersionCode = 32
 
     object Android {
         const val CompileSdk = 36

@@ -848,6 +848,27 @@
     <string name="settings_jellyfin_api_key_placeholder">X-Emby-Token</string>
     <string name="settings_jellyfin_not_configured">Not configured</string>
     <string name="settings_jellyfin_configured">Configured</string>
+    <string name="settings_jellyfin_test_connection">Test connection</string>
+    <string name="settings_jellyfin_test_connection_desc">Verify Jellyfin server reachability and API key</string>
+    <string name="settings_jellyfin_test_testing">Testing connection…</string>
+    <string name="settings_jellyfin_test_success">Connected to Jellyfin successfully.</string>
+    <string name="settings_jellyfin_test_success_with_info">Connected to Jellyfin: %1$s</string>
+    <string name="settings_jellyfin_test_failed">Connection failed (tap to retry)</string>
+    <string name="settings_jellyfin_test_failed_title">Connection failed</string>
+    <string name="settings_jellyfin_test_error_empty_url">Please enter the Jellyfin server URL first.</string>
+    <string name="settings_jellyfin_test_error_empty_api_key">Please enter the Jellyfin API key first.</string>
+    <string name="settings_jellyfin_test_error_invalid_url">Invalid URL format. Please check the scheme, host, and port.</string>
+    <string name="settings_jellyfin_test_error_invalid_api_key">Invalid or expired API key (HTTP 401). Please verify it in Jellyfin Dashboard → API Keys.</string>
+    <string name="settings_jellyfin_test_error_forbidden">Access denied for this API key (HTTP 403).</string>
+    <string name="settings_jellyfin_test_error_not_found">Jellyfin API endpoint not found (HTTP 404). Please check the URL, port, or base path (e.g. /jellyfin).</string>
+    <string name="settings_jellyfin_test_error_http">Server returned HTTP %1$d.</string>
+    <string name="settings_jellyfin_test_error_cannot_connect">Cannot connect to server. Please check the address, port, firewall, or LAN/VPN network.</string>
+    <string name="settings_jellyfin_test_error_unknown_host">Cannot resolve host name. Please check the domain spelling or DNS settings.</string>
+    <string name="settings_jellyfin_test_error_timeout">Connection timed out. Please check network connectivity and ensure Jellyfin is running.</string>
+    <string name="settings_jellyfin_test_error_no_internet">No internet connection.</string>
+    <string name="settings_jellyfin_test_error_ssl">SSL/TLS certificate verification failed: %1$s</string>
+    <string name="settings_jellyfin_test_error_unexpected_response">Unexpected response from server. The URL may not point to a Jellyfin instance.</string>
+    <string name="settings_jellyfin_test_error_unknown">Connection failed: %1$s</string>
 
     <string name="torrent_add_jellyfin_checking">Checking Jellyfin library for \"%1$s\"…</string>
     <string name="torrent_add_jellyfin_no_duplicates">No duplicates found in Jellyfin (\"%1$s\")</string>
