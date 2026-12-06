@@ -45,6 +45,39 @@ data class JellyfinMediaItem(
         get() = path?.takeIf { it.isNotBlank() }
             ?: mediaSources.firstOrNull { !it.path.isNullOrBlank() }?.path
 
+    val existingFileName: String?
+        get() {
+            val fromPath = displayPath
+                ?.trimEnd('/', '\\')
+                ?.substringAfterLast('/')
+                ?.substringAfterLast('\\')
+                ?.takeIf { it.isNotBlank() }
+            return fromPath ?: mediaSources.firstOrNull { !it.name.isNullOrBlank() }?.name?.trim()
+        }
+
+    val existingFileStem: String?
+        get() = existingFileName
+            ?.substringBeforeLast('.')
+            ?.takeIf { it.isNotBlank() }
+            ?: existingFileName
+
+    val existingOriginalName: String
+        get() = existingFileName
+            ?: originalTitle?.takeIf { it.isNotBlank() }
+            ?: displayTitle
+
+    val searchableTexts: List<String>
+        get() = buildList {
+            existingFileName?.let(::add)
+            if (name.isNotBlank()) add(name)
+            originalTitle?.takeIf { it.isNotBlank() }?.let(::add)
+            displayPath?.let(::add)
+            mediaSources.forEach { source ->
+                source.name?.takeIf { it.isNotBlank() }?.let(::add)
+                source.path?.takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+
     val primaryVideoStream: JellyfinMediaStream?
         get() = mediaSources
             .firstOrNull { source ->
@@ -137,6 +170,8 @@ sealed interface JellyfinDuplicateCheckState {
 
     data class DuplicatesFound(
         val query: String,
+        val rawInputTitle: String,
+        val isCodeMatch: Boolean,
         val items: List<JellyfinMediaItem>,
     ) : JellyfinDuplicateCheckState
 

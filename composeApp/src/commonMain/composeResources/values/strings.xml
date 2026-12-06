@@ -874,6 +874,10 @@
     <string name="torrent_add_jellyfin_no_duplicates">No duplicates found in Jellyfin (\"%1$s\")</string>
     <string name="torrent_add_jellyfin_duplicates_found">Similar media already exists in Jellyfin</string>
     <string name="torrent_add_jellyfin_search_term">Query: %1$s</string>
+    <string name="torrent_add_jellyfin_matched_code">Matched code: %1$s</string>
+    <string name="torrent_add_jellyfin_incoming_name">Adding: %1$s</string>
+    <string name="torrent_add_jellyfin_existing_name">Existing: %1$s</string>
+    <string name="torrent_add_jellyfin_library_title">Title: %1$s</string>
     <string name="torrent_add_jellyfin_unavailable">Jellyfin duplicate check unavailable</string>
     <string name="torrent_add_jellyfin_retry">Retry</string>
     <string name="torrent_add_jellyfin_confirm_title">Duplicate Media Detected</string>

@@ -158,6 +158,10 @@ import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_confir
 import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_confirm_message
 import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_confirm_title
 import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_duplicates_found
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_existing_name
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_incoming_name
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_library_title
+import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_matched_code
 import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_no_duplicates
 import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_retry
 import qbitcontroller.composeapp.generated.resources.torrent_add_jellyfin_search_term
@@ -461,6 +465,16 @@ fun AddTorrentScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(text = stringResource(Res.string.torrent_add_jellyfin_confirm_message))
+                        Text(
+                            text = stringResource(
+                                Res.string.torrent_add_jellyfin_incoming_name,
+                                duplicateState.rawInputTitle,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        HorizontalDivider()
                         duplicateState.items.forEachIndexed { index, item ->
                             if (index > 0) {
                                 HorizontalDivider()
@@ -1443,12 +1457,28 @@ private fun JellyfinDuplicateCheckCard(
                                     )
                                     Text(
                                         text = stringResource(
-                                            Res.string.torrent_add_jellyfin_search_term,
+                                            if (currentState.isCodeMatch) {
+                                                Res.string.torrent_add_jellyfin_matched_code
+                                            } else {
+                                                Res.string.torrent_add_jellyfin_search_term
+                                            },
                                             currentState.query,
                                         ),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
                                     )
+                                    if (!currentState.rawInputTitle.equals(currentState.query, ignoreCase = true)) {
+                                        Text(
+                                            text = stringResource(
+                                                Res.string.torrent_add_jellyfin_incoming_name,
+                                                currentState.rawInputTitle,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
 
@@ -1517,21 +1547,46 @@ private fun JellyfinMatchedItemRow(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        val titleWithYear = buildString {
-            append(item.displayTitle)
-            item.productionYear?.let { year ->
-                append(" (")
-                append(year)
-                append(")")
+        val primaryExistingName = item.existingOriginalName
+        val showSeparateTitle = item.displayTitle.isNotBlank() &&
+            !item.displayTitle.equals(primaryExistingName, ignoreCase = true) &&
+            !item.displayTitle.equals(item.existingFileStem, ignoreCase = true)
+
+        val primaryLabel = buildString {
+            append(primaryExistingName)
+            if (!showSeparateTitle) {
+                item.productionYear?.let { year ->
+                    append(" (")
+                    append(year)
+                    append(")")
+                }
             }
         }
         Text(
-            text = titleWithYear,
+            text = stringResource(Res.string.torrent_add_jellyfin_existing_name, primaryLabel),
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+
+        if (showSeparateTitle) {
+            val titleWithYear = buildString {
+                append(item.displayTitle)
+                item.productionYear?.let { year ->
+                    append(" (")
+                    append(year)
+                    append(")")
+                }
+            }
+            Text(
+                text = stringResource(Res.string.torrent_add_jellyfin_library_title, titleWithYear),
+                style = MaterialTheme.typography.bodySmall,
+                color = secondaryTextColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
 
         item.formatSummary?.let { summary ->
             Text(

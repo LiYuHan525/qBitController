@@ -7,6 +7,7 @@ import dev.bartuzen.qbitcontroller.model.JellyfinDuplicateCheckState
 import dev.bartuzen.qbitcontroller.model.JellyfinItemsResponse
 import dev.bartuzen.qbitcontroller.model.JellyfinMediaItem
 import dev.bartuzen.qbitcontroller.model.JellyfinSystemInfo
+import dev.bartuzen.qbitcontroller.utils.MediaTitleParser
 import dev.bartuzen.qbitcontroller.utils.ParsedMediaTitle
 import io.ktor.client.HttpClient
 import io.ktor.client.call.NoTransformationFoundException
@@ -27,6 +28,9 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -69,7 +73,7 @@ class JellyfinApiService(
                     parameters.append("searchTerm", searchTerm)
                     parameters.append("recursive", "true")
                     parameters.append("includeItemTypes", "Movie,Series,Episode")
-                    parameters.append("fields", "Path,MediaSources,ProductionYear")
+                    parameters.append("fields", "Path,MediaSources,ProductionYear,OriginalTitle")
                     parameters.append("limit", limit.toString())
                 }
                 header("X-Emby-Token", apiKey.trim())
@@ -101,6 +105,10 @@ class JellyfinApiService(
             return JellyfinDuplicateCheckState.Disabled
         }
 
+        if (parsedTitle.isCodeMatch) {
+            return checkCodeDuplicates(serverUrl, apiKey, parsedTitle)
+        }
+
         val result = searchItems(
             serverUrl = serverUrl,
             apiKey = apiKey,
@@ -120,6 +128,8 @@ class JellyfinApiService(
                     }
                     JellyfinDuplicateCheckState.DuplicatesFound(
                         query = parsedTitle.query,
+                        rawInputTitle = parsedTitle.rawTitle,
+                        isCodeMatch = false,
                         items = sortedItems,
                     )
                 }
@@ -131,6 +141,64 @@ class JellyfinApiService(
                 )
             },
         )
+    }
+
+    private suspend fun checkCodeDuplicates(
+        serverUrl: String,
+        apiKey: String,
+        parsedTitle: ParsedMediaTitle,
+    ): JellyfinDuplicateCheckState {
+        val variants = MediaTitleParser.codeSearchVariants(parsedTitle.query)
+            .ifEmpty { listOf(parsedTitle.query) }
+
+        val results = coroutineScope {
+            variants.map { variant ->
+                async {
+                    searchItems(
+                        serverUrl = serverUrl,
+                        apiKey = apiKey,
+                        searchTerm = variant,
+                        limit = 10,
+                    )
+                }
+            }.awaitAll()
+        }
+
+        val succeededLists = results.mapNotNull { it.getOrNull() }
+        if (succeededLists.isEmpty()) {
+            val firstError = results.firstNotNullOfOrNull { it.exceptionOrNull() }
+            return JellyfinDuplicateCheckState.Unavailable(
+                query = parsedTitle.query,
+                reason = firstError?.message,
+            )
+        }
+
+        val merged = succeededLists
+            .flatten()
+            .distinctBy { item -> item.id.ifBlank { item.displayPath ?: item.name } }
+
+        val exactMatches = merged.filter { item ->
+            item.searchableTexts.any { MediaTitleParser.matchesCode(parsedTitle.query, it) }
+        }
+
+        val finalItems = if (exactMatches.isNotEmpty()) {
+            exactMatches.take(5)
+        } else {
+            merged.filterNot { item ->
+                item.searchableTexts.any { MediaTitleParser.isLongerCodeCollision(parsedTitle.query, it) }
+            }.take(5)
+        }
+
+        return if (finalItems.isEmpty()) {
+            JellyfinDuplicateCheckState.NoDuplicates(parsedTitle.query)
+        } else {
+            JellyfinDuplicateCheckState.DuplicatesFound(
+                query = parsedTitle.query,
+                rawInputTitle = parsedTitle.rawTitle,
+                isCodeMatch = true,
+                items = finalItems,
+            )
+        }
     }
 
     suspend fun testConnection(serverUrl: String, apiKey: String): JellyfinConnectionTestState =

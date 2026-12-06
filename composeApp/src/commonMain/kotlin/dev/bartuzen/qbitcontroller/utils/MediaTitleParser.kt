@@ -15,9 +15,16 @@ object MediaTitleParser {
         RegexOption.IGNORE_CASE,
     )
 
-    // Rule A: Match standardized media codes such as ABP-123, abp_123, ssis001
+    // Rule A: Match standardized media codes including suffixes (e.g., ABCD-123, abcd-123, ABCD-123-CU, ABCD-123C)
+    private val fc2CodeRegex = Regex(
+        pattern = "(?:^|[^A-Za-z0-9])FC2[-_\\s]?PPV[-_\\s]?([0-9]{5,7})(?=$|[^0-9])",
+        option = RegexOption.IGNORE_CASE,
+    )
+
     private val codeRegex = Regex(
-        "(?:^|[^A-Za-z0-9])([A-Za-z]{2,5})([-_]?)([0-9]{3,5})(?=$|[^A-Za-z0-9])",
+        pattern = "(?:^|[^A-Za-z0-9]|[0-9]{3})([A-Za-z]{2,5})([-_]?)([0-9]{3,5})" +
+            "(?=$|[^A-Za-z0-9]|(?:c|u|cu|uc|ch|sub|chs|cht|4k|hd|fhd)(?=$|[^A-Za-z0-9]))",
+        option = RegexOption.IGNORE_CASE,
     )
 
     // Technical tokens that resemble [A-Z]{2,5}[0-9]{3,5} and should not be misclassified as Rule A codes
@@ -229,6 +236,73 @@ object MediaTitleParser {
 
     fun parseFromFileName(fileName: String): ParsedMediaTitle? = parse(fileName)
 
+    /**
+     * Generates search query variants for a normalized code so Jellyfin hits both
+     * hyphenated (`ABCD-123`, `ABCD-123-CU`, `abcd-123`) and compact (`ABCD123`) naming styles.
+     */
+    fun codeSearchVariants(normalizedCode: String): List<String> {
+        val upper = normalizedCode.trim().uppercase()
+        if (upper.isEmpty()) {
+            return emptyList()
+        }
+        val compact = upper.replace("-", "")
+        return if (compact != upper) {
+            listOf(upper, compact)
+        } else {
+            listOf(upper)
+        }
+    }
+
+    /**
+     * Checks whether [candidateText] contains the same normalized media code (case-insensitive,
+     * ignoring `-`/`_`/spaces, tolerating suffixes like `-C`, `-U`, `-CU`, `-UC`, `C`, `4K`),
+     * while rejecting longer-number false positives (e.g. `ABCD-1234` will NOT match `ABCD-123`).
+     */
+    fun matchesCode(normalizedCode: String, candidateText: String?): Boolean {
+        if (candidateText.isNullOrBlank()) {
+            return false
+        }
+        val upper = normalizedCode.trim().uppercase()
+        if (upper.startsWith("FC2-PPV-")) {
+            val digits = upper.removePrefix("FC2-PPV-").trimStart('0').ifEmpty { "0" }
+            val pattern = Regex(
+                pattern = "(?:^|[^A-Za-z])FC2[-_\\s]?(?:PPV[-_\\s]?)?0*${Regex.escape(digits)}(?=$|[^0-9])",
+                option = RegexOption.IGNORE_CASE,
+            )
+            return pattern.containsMatchIn(candidateText)
+        }
+
+        val separatorIndex = upper.indexOf('-')
+        if (separatorIndex <= 0 || separatorIndex >= upper.lastIndex) {
+            return candidateText.contains(upper, ignoreCase = true)
+        }
+        val letters = upper.substring(0, separatorIndex)
+        val digits = upper.substring(separatorIndex + 1).trimStart('0').ifEmpty { "0" }
+        val pattern = Regex(
+            pattern = "(?:^|[^A-Za-z])${Regex.escape(letters)}[-_\\s]?0*${Regex.escape(digits)}(?=$|[^0-9])",
+            option = RegexOption.IGNORE_CASE,
+        )
+        return pattern.containsMatchIn(candidateText)
+    }
+
+    fun isLongerCodeCollision(normalizedCode: String, candidateText: String?): Boolean {
+        if (candidateText.isNullOrBlank()) {
+            return false
+        }
+        val upper = normalizedCode.trim().uppercase()
+        val separatorIndex = upper.indexOf('-')
+        if (separatorIndex <= 0 || separatorIndex >= upper.lastIndex) {
+            return false
+        }
+        val letters = upper.substring(0, separatorIndex)
+        val digits = upper.substring(separatorIndex + 1)
+        val collisionPattern = Regex(
+            pattern = "(?:^|[^A-Za-z])${Regex.escape(letters)}[-_\\s]?${Regex.escape(digits)}[0-9]",
+            option = RegexOption.IGNORE_CASE,
+        )
+        return collisionPattern.containsMatchIn(candidateText)
+    }
+
     fun extractTitleFromLink(link: String): String? {
         val trimmed = link.trim()
         if (trimmed.isEmpty()) {
@@ -282,6 +356,10 @@ object MediaTitleParser {
     }
 
     private fun matchCode(text: String): String? {
+        fc2CodeRegex.find(text)?.let { fc2Match ->
+            return "FC2-PPV-${fc2Match.groupValues[1]}"
+        }
+
         val hasRegularTags = regularReleaseIndicatorRegex.containsMatchIn(text)
         for (match in codeRegex.findAll(text)) {
             val letters = match.groupValues[1]
